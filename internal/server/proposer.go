@@ -177,7 +177,8 @@ func (c *configService) Withdraw(ctx context.Context, req *connect.Request[apiv1
 	}
 	var id string
 	_ = s.cfg.State.QueryRowContext(ctx, `SELECT id FROM change_sets WHERE hash = ?`, body.GetChangeSetHash()).Scan(&id)
-	s.audit(ctx, p.id, auditChangeRejected, id, map[string]any{"proposer": p.name, "reason": "withdrawn by the proposer"})
+	s.audit(ctx, p.id, auditChangeRejected, id, map[string]any{"proposer": p.name, "kind": "proposer",
+		"reason": "withdrawn by the proposer"})
 	return connect.NewResponse(&apiv1.WithdrawResponse{}), nil
 }
 

@@ -89,7 +89,7 @@ type identityNet struct {
 	fakes int // the number of the reductions of fakeReductions
 }
 
-func newIdentityNet(t *testing.T) *identityNet {
+func newIdentityNet(t testing.TB) *identityNet {
 	t.Helper()
 	n := &identityNet{adminNet: newAdminNet(t)}
 	n.enableAll()

@@ -30,7 +30,7 @@ type gkNet struct {
 	managed string
 }
 
-func newGkNet(t *testing.T) *gkNet {
+func newGkNet(t testing.TB) *gkNet {
 	t.Helper()
 	n := &gkNet{identityNet: newIdentityNet(t)}
 	n.carol = n.addUserV2("carol")

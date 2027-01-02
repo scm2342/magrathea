@@ -3929,6 +3929,162 @@ func (x *RotateDeviceKeys) GetTimeMs() int64 {
 	return 0
 }
 
+// A batch of verdicts of a gatekeeper (release 0.60, plan 79 §4.2, §4.3, ADR-0105 item 4): signed by the key of the
+// gatekeeper (purpose "gatekeeper-verdict"). The state machine of each node checks the signature, the network, the
+// gatekeeper and the time: later than the time of the last batch of this gatekeeper and near the time of the state.
+type GatekeeperVerdictBatch struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"` // 1
+	NetworkId     string                 `protobuf:"bytes,2,opt,name=network_id,json=networkId,proto3" json:"network_id,omitempty"`
+	GatekeeperId  string                 `protobuf:"bytes,3,opt,name=gatekeeper_id,json=gatekeeperId,proto3" json:"gatekeeper_id,omitempty"` // gtk_<ULID>
+	TimeMs        int64                  `protobuf:"varint,4,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`                  // the clock of the gatekeeper; rises from batch to batch
+	Verdicts      []*GatekeeperVerdict   `protobuf:"bytes,5,rep,name=verdicts,proto3" json:"verdicts,omitempty"`                             // 1 to 1000; each device at most one time
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GatekeeperVerdictBatch) Reset() {
+	*x = GatekeeperVerdictBatch{}
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GatekeeperVerdictBatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GatekeeperVerdictBatch) ProtoMessage() {}
+
+func (x *GatekeeperVerdictBatch) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GatekeeperVerdictBatch.ProtoReflect.Descriptor instead.
+func (*GatekeeperVerdictBatch) Descriptor() ([]byte, []int) {
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *GatekeeperVerdictBatch) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *GatekeeperVerdictBatch) GetNetworkId() string {
+	if x != nil {
+		return x.NetworkId
+	}
+	return ""
+}
+
+func (x *GatekeeperVerdictBatch) GetGatekeeperId() string {
+	if x != nil {
+		return x.GatekeeperId
+	}
+	return ""
+}
+
+func (x *GatekeeperVerdictBatch) GetTimeMs() int64 {
+	if x != nil {
+		return x.TimeMs
+	}
+	return 0
+}
+
+func (x *GatekeeperVerdictBatch) GetVerdicts() []*GatekeeperVerdict {
+	if x != nil {
+		return x.Verdicts
+	}
+	return nil
+}
+
+// GatekeeperVerdict is the wanted state of one device.
+type GatekeeperVerdict struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	DeviceId      string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	State         string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`               // ok or restrict
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`             // [a-z0-9-]{1,32}
+	Text          string                 `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`                 // plain text for the user, at most 200 characters
+	EndMs         int64                  `protobuf:"varint,5,opt,name=end_ms,json=endMs,proto3" json:"end_ms,omitempty"` // 0: no end; else after time_ms and at most 365 days later
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GatekeeperVerdict) Reset() {
+	*x = GatekeeperVerdict{}
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GatekeeperVerdict) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GatekeeperVerdict) ProtoMessage() {}
+
+func (x *GatekeeperVerdict) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GatekeeperVerdict.ProtoReflect.Descriptor instead.
+func (*GatekeeperVerdict) Descriptor() ([]byte, []int) {
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *GatekeeperVerdict) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *GatekeeperVerdict) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *GatekeeperVerdict) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *GatekeeperVerdict) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *GatekeeperVerdict) GetEndMs() int64 {
+	if x != nil {
+		return x.EndMs
+	}
+	return 0
+}
+
 var File_magrathea_sign_v1_sign_proto protoreflect.FileDescriptor
 
 const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
@@ -4330,7 +4486,20 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\tkey_epoch\x18\x03 \x01(\x04R\bkeyEpoch\x12*\n" +
 	"\x11new_nebula_pubkey\x18\x04 \x01(\fR\x0fnewNebulaPubkey\x12,\n" +
 	"\x12new_signing_pubkey\x18\x05 \x01(\fR\x10newSigningPubkey\x12\x17\n" +
-	"\atime_ms\x18\x06 \x01(\x03R\x06timeMs*^\n" +
+	"\atime_ms\x18\x06 \x01(\x03R\x06timeMs\"\xd1\x01\n" +
+	"\x16GatekeeperVerdictBatch\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
+	"\n" +
+	"network_id\x18\x02 \x01(\tR\tnetworkId\x12#\n" +
+	"\rgatekeeper_id\x18\x03 \x01(\tR\fgatekeeperId\x12\x17\n" +
+	"\atime_ms\x18\x04 \x01(\x03R\x06timeMs\x12@\n" +
+	"\bverdicts\x18\x05 \x03(\v2$.magrathea.sign.v1.GatekeeperVerdictR\bverdicts\"\x89\x01\n" +
+	"\x11GatekeeperVerdict\x12\x1b\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x14\n" +
+	"\x05state\x18\x02 \x01(\tR\x05state\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x12\n" +
+	"\x04text\x18\x04 \x01(\tR\x04text\x12\x15\n" +
+	"\x06end_ms\x18\x05 \x01(\x03R\x05endMs*^\n" +
 	"\tAlgorithm\x12\x19\n" +
 	"\x15ALGORITHM_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11ALGORITHM_ED25519\x10\x01\x12\x1f\n" +
@@ -4349,7 +4518,7 @@ func file_magrathea_sign_v1_sign_proto_rawDescGZIP() []byte {
 }
 
 var file_magrathea_sign_v1_sign_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_magrathea_sign_v1_sign_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
+var file_magrathea_sign_v1_sign_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
 var file_magrathea_sign_v1_sign_proto_goTypes = []any{
 	(Algorithm)(0),                 // 0: magrathea.sign.v1.Algorithm
 	(ManifestNode_Role)(0),         // 1: magrathea.sign.v1.ManifestNode.Role
@@ -4395,7 +4564,9 @@ var file_magrathea_sign_v1_sign_proto_goTypes = []any{
 	(*ReportCell)(nil),             // 41: magrathea.sign.v1.ReportCell
 	(*ReportHistogram)(nil),        // 42: magrathea.sign.v1.ReportHistogram
 	(*RotateDeviceKeys)(nil),       // 43: magrathea.sign.v1.RotateDeviceKeys
-	nil,                            // 44: magrathea.sign.v1.Carrier.NetworksEntry
+	(*GatekeeperVerdictBatch)(nil), // 44: magrathea.sign.v1.GatekeeperVerdictBatch
+	(*GatekeeperVerdict)(nil),      // 45: magrathea.sign.v1.GatekeeperVerdict
+	nil,                            // 46: magrathea.sign.v1.Carrier.NetworksEntry
 }
 var file_magrathea_sign_v1_sign_proto_depIdxs = []int32{
 	0,  // 0: magrathea.sign.v1.Signature.algorithm:type_name -> magrathea.sign.v1.Algorithm
@@ -4408,7 +4579,7 @@ var file_magrathea_sign_v1_sign_proto_depIdxs = []int32{
 	2,  // 7: magrathea.sign.v1.RootSignature.signatures:type_name -> magrathea.sign.v1.Signature
 	3,  // 8: magrathea.sign.v1.ManifestChain.manifests:type_name -> magrathea.sign.v1.Signed
 	34, // 9: magrathea.sign.v1.ReportingGrant.classes:type_name -> magrathea.sign.v1.ReportingClass
-	44, // 10: magrathea.sign.v1.Carrier.networks:type_name -> magrathea.sign.v1.Carrier.NetworksEntry
+	46, // 10: magrathea.sign.v1.Carrier.networks:type_name -> magrathea.sign.v1.Carrier.NetworksEntry
 	38, // 11: magrathea.sign.v1.LockedSettings.settings:type_name -> magrathea.sign.v1.LockedSetting
 	40, // 12: magrathea.sign.v1.DeviceReport.health:type_name -> magrathea.sign.v1.ReportHealth
 	41, // 13: magrathea.sign.v1.DeviceReport.services:type_name -> magrathea.sign.v1.ReportCell
@@ -4416,11 +4587,12 @@ var file_magrathea_sign_v1_sign_proto_depIdxs = []int32{
 	41, // 15: magrathea.sign.v1.DeviceReport.peers:type_name -> magrathea.sign.v1.ReportCell
 	42, // 16: magrathea.sign.v1.ReportHealth.times:type_name -> magrathea.sign.v1.ReportHistogram
 	42, // 17: magrathea.sign.v1.ReportCell.times:type_name -> magrathea.sign.v1.ReportHistogram
-	18, // [18:18] is the sub-list for method output_type
-	18, // [18:18] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	45, // 18: magrathea.sign.v1.GatekeeperVerdictBatch.verdicts:type_name -> magrathea.sign.v1.GatekeeperVerdict
+	19, // [19:19] is the sub-list for method output_type
+	19, // [19:19] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_sign_v1_sign_proto_init() }
@@ -4434,7 +4606,7 @@ func file_magrathea_sign_v1_sign_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_sign_v1_sign_proto_rawDesc), len(file_magrathea_sign_v1_sign_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   43,
+			NumMessages:   45,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

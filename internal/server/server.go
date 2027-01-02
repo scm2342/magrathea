@@ -283,6 +283,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(path, s.authenticate(h))
 	path, h = apiv1connect.NewConfigServiceHandler(&configService{s}, opts...) // plan 43
 	mux.Handle(path, s.authenticate(h))
+	path, h = apiv1connect.NewGatekeeperServiceHandler(&gatekeeperService{s}, opts...) // plan 79
+	mux.Handle(path, s.authenticate(h))
 	// Plan 56: the operator and the proxies of a Kubernetes cluster authenticate with their ServiceAccount tokens.
 	path, h = apiv1connect.NewK8SServiceHandler(&k8sService{s}, opts...)
 	mux.Handle(path, s.authenticate(h, apiv1connect.K8SServiceLoginProcedure, apiv1connect.K8SServiceGetClusterProcedure,

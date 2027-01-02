@@ -94,6 +94,7 @@ enum CommandType {
   COMMAND_TYPE_REPORT_READ = 68; // release 0.53 (plan 65 §4): the ticket of a read of identified values (the audit)
   COMMAND_TYPE_ENROLL_WORKLOAD = 69; // release 0.58 (plan 73 §3): an instance of a workload class with a class token
   COMMAND_TYPE_START_IDENTITY_EPOCH = 70; // release 0.60 (plan 77 §4.4): the leader starts an identity epoch of a group
+  COMMAND_TYPE_GATEKEEPER_VERDICTS = 71; // release 0.60 (plan 79 §4.3): a signed batch of verdicts of a gatekeeper
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -1574,6 +1575,12 @@ message IdentityFields {
 message StartIdentityEpoch {
   string group = 1; // the name of the group
   int64 time_ms = 2;
+}
+
+// GatekeeperVerdicts (node-signed, plan 79 §4.3): the node forwards a batch that the gatekeeper signed
+// (magrathea.sign.v1.GatekeeperVerdictBatch, purpose "gatekeeper-verdict"). The node can not make or change a verdict.
+message GatekeeperVerdicts {
+  magrathea.sign.v1.Signed batch = 1;
 }
 
 // SignEntitlements (node-signed, ADR-0052): the signatures of one voter on current entitlements.

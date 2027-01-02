@@ -29,10 +29,6 @@ var machineProcedures = map[machine.Kind]map[string]bool{
 	machine.Gatekeeper: gatekeeperProcedures,
 }
 
-// gatekeeperProcedures are the procedures that a gatekeeper can call (plan 79 §4.2; the service comes with the
-// verdicts).
-var gatekeeperProcedures = map[string]bool{}
-
 // allowed reports whether the machine identity can call the procedure.
 func (m *machineCaller) allowed(path string) bool { return machineProcedures[m.kind][path] }
 

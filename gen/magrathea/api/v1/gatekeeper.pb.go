@@ -9,6 +9,7 @@
 package apiv1
 
 import (
+	v1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -109,11 +110,773 @@ func (x *GatekeeperToken) GetSeed() []byte {
 	return nil
 }
 
+type SetVerdictsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Batch         *v1.Signed             `protobuf:"bytes,1,opt,name=batch,proto3" json:"batch,omitempty"` // GatekeeperVerdictBatch, purpose "gatekeeper-verdict"
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetVerdictsRequest) Reset() {
+	*x = SetVerdictsRequest{}
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetVerdictsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetVerdictsRequest) ProtoMessage() {}
+
+func (x *SetVerdictsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetVerdictsRequest.ProtoReflect.Descriptor instead.
+func (*SetVerdictsRequest) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_gatekeeper_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *SetVerdictsRequest) GetBatch() *v1.Signed {
+	if x != nil {
+		return x.Batch
+	}
+	return nil
+}
+
+type SetVerdictsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Results       []*VerdictResult       `protobuf:"bytes,1,rep,name=results,proto3" json:"results,omitempty"`                               // in the order of the batch
+	StateTimeMs   int64                  `protobuf:"varint,2,opt,name=state_time_ms,json=stateTimeMs,proto3" json:"state_time_ms,omitempty"` // the time of the state after the apply
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetVerdictsResponse) Reset() {
+	*x = SetVerdictsResponse{}
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetVerdictsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetVerdictsResponse) ProtoMessage() {}
+
+func (x *SetVerdictsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetVerdictsResponse.ProtoReflect.Descriptor instead.
+func (*SetVerdictsResponse) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_gatekeeper_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *SetVerdictsResponse) GetResults() []*VerdictResult {
+	if x != nil {
+		return x.Results
+	}
+	return nil
+}
+
+func (x *SetVerdictsResponse) GetStateTimeMs() int64 {
+	if x != nil {
+		return x.StateTimeMs
+	}
+	return 0
+}
+
+// VerdictResult is the result of one entry: applied (the state of the device changed), unchanged, recorded (the
+// gatekeeper is paused: no new cause), last-owner (no cause: the device is the last one of the active owners),
+// outside-scope, carries-traffic, unknown-device, or invalid-state, invalid-reason, invalid-text, invalid-end.
+type VerdictResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	DeviceId      string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	Result        string                 `protobuf:"bytes,2,opt,name=result,proto3" json:"result,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VerdictResult) Reset() {
+	*x = VerdictResult{}
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VerdictResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VerdictResult) ProtoMessage() {}
+
+func (x *VerdictResult) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VerdictResult.ProtoReflect.Descriptor instead.
+func (*VerdictResult) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_gatekeeper_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *VerdictResult) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *VerdictResult) GetResult() string {
+	if x != nil {
+		return x.Result
+	}
+	return ""
+}
+
+type ListVerdictsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	DeviceIds     []string               `protobuf:"bytes,1,rep,name=device_ids,json=deviceIds,proto3" json:"device_ids,omitempty"` // empty: all devices
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListVerdictsRequest) Reset() {
+	*x = ListVerdictsRequest{}
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListVerdictsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListVerdictsRequest) ProtoMessage() {}
+
+func (x *ListVerdictsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListVerdictsRequest.ProtoReflect.Descriptor instead.
+func (*ListVerdictsRequest) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_gatekeeper_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ListVerdictsRequest) GetDeviceIds() []string {
+	if x != nil {
+		return x.DeviceIds
+	}
+	return nil
+}
+
+type ListVerdictsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Verdicts      []*VerdictRecord       `protobuf:"bytes,1,rep,name=verdicts,proto3" json:"verdicts,omitempty"`
+	StateTimeMs   int64                  `protobuf:"varint,2,opt,name=state_time_ms,json=stateTimeMs,proto3" json:"state_time_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListVerdictsResponse) Reset() {
+	*x = ListVerdictsResponse{}
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListVerdictsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListVerdictsResponse) ProtoMessage() {}
+
+func (x *ListVerdictsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListVerdictsResponse.ProtoReflect.Descriptor instead.
+func (*ListVerdictsResponse) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_gatekeeper_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ListVerdictsResponse) GetVerdicts() []*VerdictRecord {
+	if x != nil {
+		return x.Verdicts
+	}
+	return nil
+}
+
+func (x *ListVerdictsResponse) GetStateTimeMs() int64 {
+	if x != nil {
+		return x.StateTimeMs
+	}
+	return 0
+}
+
+// VerdictRecord is the last verdict of this gatekeeper for one device.
+type VerdictRecord struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	DeviceId      string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	State         string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"` // ok, restrict or pending (the start of the mode required)
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	Text          string                 `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`
+	TimeMs        int64                  `protobuf:"varint,5,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"` // the time of the batch
+	EndMs         int64                  `protobuf:"varint,6,opt,name=end_ms,json=endMs,proto3" json:"end_ms,omitempty"`
+	Result        string                 `protobuf:"bytes,7,opt,name=result,proto3" json:"result,omitempty"`                         // the result of the last entry (VerdictResult)
+	ChangedMs     int64                  `protobuf:"varint,8,opt,name=changed_ms,json=changedMs,proto3" json:"changed_ms,omitempty"` // the time of the state at the last change of the verdict
+	Cause         bool                   `protobuf:"varint,9,opt,name=cause,proto3" json:"cause,omitempty"`                          // this gatekeeper restricts the device now
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VerdictRecord) Reset() {
+	*x = VerdictRecord{}
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VerdictRecord) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VerdictRecord) ProtoMessage() {}
+
+func (x *VerdictRecord) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VerdictRecord.ProtoReflect.Descriptor instead.
+func (*VerdictRecord) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_gatekeeper_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *VerdictRecord) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *VerdictRecord) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *VerdictRecord) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *VerdictRecord) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *VerdictRecord) GetTimeMs() int64 {
+	if x != nil {
+		return x.TimeMs
+	}
+	return 0
+}
+
+func (x *VerdictRecord) GetEndMs() int64 {
+	if x != nil {
+		return x.EndMs
+	}
+	return 0
+}
+
+func (x *VerdictRecord) GetResult() string {
+	if x != nil {
+		return x.Result
+	}
+	return ""
+}
+
+func (x *VerdictRecord) GetChangedMs() int64 {
+	if x != nil {
+		return x.ChangedMs
+	}
+	return 0
+}
+
+func (x *VerdictRecord) GetCause() bool {
+	if x != nil {
+		return x.Cause
+	}
+	return false
+}
+
+type ListScopeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListScopeRequest) Reset() {
+	*x = ListScopeRequest{}
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListScopeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListScopeRequest) ProtoMessage() {}
+
+func (x *ListScopeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListScopeRequest.ProtoReflect.Descriptor instead.
+func (*ListScopeRequest) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_gatekeeper_proto_rawDescGZIP(), []int{7}
+}
+
+type ListScopeResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Devices       []*ScopeDevice         `protobuf:"bytes,1,rep,name=devices,proto3" json:"devices,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListScopeResponse) Reset() {
+	*x = ListScopeResponse{}
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListScopeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListScopeResponse) ProtoMessage() {}
+
+func (x *ListScopeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListScopeResponse.ProtoReflect.Descriptor instead.
+func (*ListScopeResponse) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_gatekeeper_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ListScopeResponse) GetDevices() []*ScopeDevice {
+	if x != nil {
+		return x.Devices
+	}
+	return nil
+}
+
+// ScopeDevice is a device of the scope. A higher key epoch is a key rotation of the same device; a new join is a new
+// device ID.
+type ScopeDevice struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	DeviceId      string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"` // the device state: pending, active, suspended, lapsed, quarantined, revoked
+	KeyEpoch      uint64                 `protobuf:"varint,4,opt,name=key_epoch,json=keyEpoch,proto3" json:"key_epoch,omitempty"`
+	KeyId         string                 `protobuf:"bytes,5,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"` // base64url of the key ID of the signing key of the device
+	Restricted    bool                   `protobuf:"varint,6,opt,name=restricted,proto3" json:"restricted,omitempty"`   // the device has a cause now (of this or of another gatekeeper, or of the documents)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ScopeDevice) Reset() {
+	*x = ScopeDevice{}
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ScopeDevice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ScopeDevice) ProtoMessage() {}
+
+func (x *ScopeDevice) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ScopeDevice.ProtoReflect.Descriptor instead.
+func (*ScopeDevice) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_gatekeeper_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ScopeDevice) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *ScopeDevice) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ScopeDevice) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *ScopeDevice) GetKeyEpoch() uint64 {
+	if x != nil {
+		return x.KeyEpoch
+	}
+	return 0
+}
+
+func (x *ScopeDevice) GetKeyId() string {
+	if x != nil {
+		return x.KeyId
+	}
+	return ""
+}
+
+func (x *ScopeDevice) GetRestricted() bool {
+	if x != nil {
+		return x.Restricted
+	}
+	return false
+}
+
+type GetGatekeeperRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetGatekeeperRequest) Reset() {
+	*x = GetGatekeeperRequest{}
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetGatekeeperRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetGatekeeperRequest) ProtoMessage() {}
+
+func (x *GetGatekeeperRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetGatekeeperRequest.ProtoReflect.Descriptor instead.
+func (*GetGatekeeperRequest) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_gatekeeper_proto_rawDescGZIP(), []int{10}
+}
+
+type GetGatekeeperResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	ScopeKind     string                 `protobuf:"bytes,3,opt,name=scope_kind,json=scopeKind,proto3" json:"scope_kind,omitempty"` // group or profile
+	ScopeName     string                 `protobuf:"bytes,4,opt,name=scope_name,json=scopeName,proto3" json:"scope_name,omitempty"`
+	Mode          string                 `protobuf:"bytes,5,opt,name=mode,proto3" json:"mode,omitempty"` // verdict or required
+	Paused        bool                   `protobuf:"varint,6,opt,name=paused,proto3" json:"paused,omitempty"`
+	ExpiresMs     int64                  `protobuf:"varint,7,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
+	LastTimeMs    int64                  `protobuf:"varint,8,opt,name=last_time_ms,json=lastTimeMs,proto3" json:"last_time_ms,omitempty"` // the time of the last accepted batch: the next batch needs a later time
+	StateTimeMs   int64                  `protobuf:"varint,9,opt,name=state_time_ms,json=stateTimeMs,proto3" json:"state_time_ms,omitempty"`
+	Help          string                 `protobuf:"bytes,10,opt,name=help,proto3" json:"help,omitempty"`
+	Presence      bool                   `protobuf:"varint,11,opt,name=presence,proto3" json:"presence,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetGatekeeperResponse) Reset() {
+	*x = GetGatekeeperResponse{}
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetGatekeeperResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetGatekeeperResponse) ProtoMessage() {}
+
+func (x *GetGatekeeperResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetGatekeeperResponse.ProtoReflect.Descriptor instead.
+func (*GetGatekeeperResponse) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_gatekeeper_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GetGatekeeperResponse) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *GetGatekeeperResponse) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *GetGatekeeperResponse) GetScopeKind() string {
+	if x != nil {
+		return x.ScopeKind
+	}
+	return ""
+}
+
+func (x *GetGatekeeperResponse) GetScopeName() string {
+	if x != nil {
+		return x.ScopeName
+	}
+	return ""
+}
+
+func (x *GetGatekeeperResponse) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
+func (x *GetGatekeeperResponse) GetPaused() bool {
+	if x != nil {
+		return x.Paused
+	}
+	return false
+}
+
+func (x *GetGatekeeperResponse) GetExpiresMs() int64 {
+	if x != nil {
+		return x.ExpiresMs
+	}
+	return 0
+}
+
+func (x *GetGatekeeperResponse) GetLastTimeMs() int64 {
+	if x != nil {
+		return x.LastTimeMs
+	}
+	return 0
+}
+
+func (x *GetGatekeeperResponse) GetStateTimeMs() int64 {
+	if x != nil {
+		return x.StateTimeMs
+	}
+	return 0
+}
+
+func (x *GetGatekeeperResponse) GetHelp() string {
+	if x != nil {
+		return x.Help
+	}
+	return ""
+}
+
+func (x *GetGatekeeperResponse) GetPresence() bool {
+	if x != nil {
+		return x.Presence
+	}
+	return false
+}
+
+type GetChainRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetChainRequest) Reset() {
+	*x = GetChainRequest{}
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetChainRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetChainRequest) ProtoMessage() {}
+
+func (x *GetChainRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetChainRequest.ProtoReflect.Descriptor instead.
+func (*GetChainRequest) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_gatekeeper_proto_rawDescGZIP(), []int{12}
+}
+
+type GetChainResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Chain         *v1.ManifestChain      `protobuf:"bytes,1,opt,name=chain,proto3" json:"chain,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetChainResponse) Reset() {
+	*x = GetChainResponse{}
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetChainResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetChainResponse) ProtoMessage() {}
+
+func (x *GetChainResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetChainResponse.ProtoReflect.Descriptor instead.
+func (*GetChainResponse) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_gatekeeper_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *GetChainResponse) GetChain() *v1.ManifestChain {
+	if x != nil {
+		return x.Chain
+	}
+	return nil
+}
+
 var File_magrathea_api_v1_gatekeeper_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_gatekeeper_proto_rawDesc = "" +
 	"\n" +
-	"!magrathea/api/v1/gatekeeper.proto\x12\x10magrathea.api.v1\x1a\x1dmagrathea/api/v1/config.proto\"\xf0\x01\n" +
+	"!magrathea/api/v1/gatekeeper.proto\x12\x10magrathea.api.v1\x1a\x1dmagrathea/api/v1/config.proto\x1a\x1cmagrathea/sign/v1/sign.proto\"\xf0\x01\n" +
 	"\x0fGatekeeperToken\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
 	"\n" +
@@ -121,7 +884,71 @@ const file_magrathea_api_v1_gatekeeper_proto_rawDesc = "" +
 	"\x13network_fingerprint\x18\x03 \x01(\fR\x12networkFingerprint\x12:\n" +
 	"\atargets\x18\x04 \x03(\v2 .magrathea.api.v1.ProposerTargetR\atargets\x12#\n" +
 	"\rgatekeeper_id\x18\x05 \x01(\tR\fgatekeeperId\x12\x12\n" +
-	"\x04seed\x18\x06 \x01(\fR\x04seedB9Z7github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1b\x06proto3"
+	"\x04seed\x18\x06 \x01(\fR\x04seed\"E\n" +
+	"\x12SetVerdictsRequest\x12/\n" +
+	"\x05batch\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\x05batch\"t\n" +
+	"\x13SetVerdictsResponse\x129\n" +
+	"\aresults\x18\x01 \x03(\v2\x1f.magrathea.api.v1.VerdictResultR\aresults\x12\"\n" +
+	"\rstate_time_ms\x18\x02 \x01(\x03R\vstateTimeMs\"D\n" +
+	"\rVerdictResult\x12\x1b\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x16\n" +
+	"\x06result\x18\x02 \x01(\tR\x06result\"4\n" +
+	"\x13ListVerdictsRequest\x12\x1d\n" +
+	"\n" +
+	"device_ids\x18\x01 \x03(\tR\tdeviceIds\"w\n" +
+	"\x14ListVerdictsResponse\x12;\n" +
+	"\bverdicts\x18\x01 \x03(\v2\x1f.magrathea.api.v1.VerdictRecordR\bverdicts\x12\"\n" +
+	"\rstate_time_ms\x18\x02 \x01(\x03R\vstateTimeMs\"\xeb\x01\n" +
+	"\rVerdictRecord\x12\x1b\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x14\n" +
+	"\x05state\x18\x02 \x01(\tR\x05state\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x12\n" +
+	"\x04text\x18\x04 \x01(\tR\x04text\x12\x17\n" +
+	"\atime_ms\x18\x05 \x01(\x03R\x06timeMs\x12\x15\n" +
+	"\x06end_ms\x18\x06 \x01(\x03R\x05endMs\x12\x16\n" +
+	"\x06result\x18\a \x01(\tR\x06result\x12\x1d\n" +
+	"\n" +
+	"changed_ms\x18\b \x01(\x03R\tchangedMs\x12\x14\n" +
+	"\x05cause\x18\t \x01(\bR\x05cause\"\x12\n" +
+	"\x10ListScopeRequest\"L\n" +
+	"\x11ListScopeResponse\x127\n" +
+	"\adevices\x18\x01 \x03(\v2\x1d.magrathea.api.v1.ScopeDeviceR\adevices\"\xa8\x01\n" +
+	"\vScopeDevice\x12\x1b\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
+	"\x05state\x18\x03 \x01(\tR\x05state\x12\x1b\n" +
+	"\tkey_epoch\x18\x04 \x01(\x04R\bkeyEpoch\x12\x15\n" +
+	"\x06key_id\x18\x05 \x01(\tR\x05keyId\x12\x1e\n" +
+	"\n" +
+	"restricted\x18\x06 \x01(\bR\n" +
+	"restricted\"\x16\n" +
+	"\x14GetGatekeeperRequest\"\xba\x02\n" +
+	"\x15GetGatekeeperResponse\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
+	"\n" +
+	"scope_kind\x18\x03 \x01(\tR\tscopeKind\x12\x1d\n" +
+	"\n" +
+	"scope_name\x18\x04 \x01(\tR\tscopeName\x12\x12\n" +
+	"\x04mode\x18\x05 \x01(\tR\x04mode\x12\x16\n" +
+	"\x06paused\x18\x06 \x01(\bR\x06paused\x12\x1d\n" +
+	"\n" +
+	"expires_ms\x18\a \x01(\x03R\texpiresMs\x12 \n" +
+	"\flast_time_ms\x18\b \x01(\x03R\n" +
+	"lastTimeMs\x12\"\n" +
+	"\rstate_time_ms\x18\t \x01(\x03R\vstateTimeMs\x12\x12\n" +
+	"\x04help\x18\n" +
+	" \x01(\tR\x04help\x12\x1a\n" +
+	"\bpresence\x18\v \x01(\bR\bpresence\"\x11\n" +
+	"\x0fGetChainRequest\"J\n" +
+	"\x10GetChainResponse\x126\n" +
+	"\x05chain\x18\x01 \x01(\v2 .magrathea.sign.v1.ManifestChainR\x05chain2\xd9\x03\n" +
+	"\x11GatekeeperService\x12Z\n" +
+	"\vSetVerdicts\x12$.magrathea.api.v1.SetVerdictsRequest\x1a%.magrathea.api.v1.SetVerdictsResponse\x12]\n" +
+	"\fListVerdicts\x12%.magrathea.api.v1.ListVerdictsRequest\x1a&.magrathea.api.v1.ListVerdictsResponse\x12T\n" +
+	"\tListScope\x12\".magrathea.api.v1.ListScopeRequest\x1a#.magrathea.api.v1.ListScopeResponse\x12`\n" +
+	"\rGetGatekeeper\x12&.magrathea.api.v1.GetGatekeeperRequest\x1a'.magrathea.api.v1.GetGatekeeperResponse\x12Q\n" +
+	"\bGetChain\x12!.magrathea.api.v1.GetChainRequest\x1a\".magrathea.api.v1.GetChainResponseB9Z7github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1b\x06proto3"
 
 var (
 	file_magrathea_api_v1_gatekeeper_proto_rawDescOnce sync.Once
@@ -135,18 +962,48 @@ func file_magrathea_api_v1_gatekeeper_proto_rawDescGZIP() []byte {
 	return file_magrathea_api_v1_gatekeeper_proto_rawDescData
 }
 
-var file_magrathea_api_v1_gatekeeper_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_magrathea_api_v1_gatekeeper_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_magrathea_api_v1_gatekeeper_proto_goTypes = []any{
-	(*GatekeeperToken)(nil), // 0: magrathea.api.v1.GatekeeperToken
-	(*ProposerTarget)(nil),  // 1: magrathea.api.v1.ProposerTarget
+	(*GatekeeperToken)(nil),       // 0: magrathea.api.v1.GatekeeperToken
+	(*SetVerdictsRequest)(nil),    // 1: magrathea.api.v1.SetVerdictsRequest
+	(*SetVerdictsResponse)(nil),   // 2: magrathea.api.v1.SetVerdictsResponse
+	(*VerdictResult)(nil),         // 3: magrathea.api.v1.VerdictResult
+	(*ListVerdictsRequest)(nil),   // 4: magrathea.api.v1.ListVerdictsRequest
+	(*ListVerdictsResponse)(nil),  // 5: magrathea.api.v1.ListVerdictsResponse
+	(*VerdictRecord)(nil),         // 6: magrathea.api.v1.VerdictRecord
+	(*ListScopeRequest)(nil),      // 7: magrathea.api.v1.ListScopeRequest
+	(*ListScopeResponse)(nil),     // 8: magrathea.api.v1.ListScopeResponse
+	(*ScopeDevice)(nil),           // 9: magrathea.api.v1.ScopeDevice
+	(*GetGatekeeperRequest)(nil),  // 10: magrathea.api.v1.GetGatekeeperRequest
+	(*GetGatekeeperResponse)(nil), // 11: magrathea.api.v1.GetGatekeeperResponse
+	(*GetChainRequest)(nil),       // 12: magrathea.api.v1.GetChainRequest
+	(*GetChainResponse)(nil),      // 13: magrathea.api.v1.GetChainResponse
+	(*ProposerTarget)(nil),        // 14: magrathea.api.v1.ProposerTarget
+	(*v1.Signed)(nil),             // 15: magrathea.sign.v1.Signed
+	(*v1.ManifestChain)(nil),      // 16: magrathea.sign.v1.ManifestChain
 }
 var file_magrathea_api_v1_gatekeeper_proto_depIdxs = []int32{
-	1, // 0: magrathea.api.v1.GatekeeperToken.targets:type_name -> magrathea.api.v1.ProposerTarget
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	14, // 0: magrathea.api.v1.GatekeeperToken.targets:type_name -> magrathea.api.v1.ProposerTarget
+	15, // 1: magrathea.api.v1.SetVerdictsRequest.batch:type_name -> magrathea.sign.v1.Signed
+	3,  // 2: magrathea.api.v1.SetVerdictsResponse.results:type_name -> magrathea.api.v1.VerdictResult
+	6,  // 3: magrathea.api.v1.ListVerdictsResponse.verdicts:type_name -> magrathea.api.v1.VerdictRecord
+	9,  // 4: magrathea.api.v1.ListScopeResponse.devices:type_name -> magrathea.api.v1.ScopeDevice
+	16, // 5: magrathea.api.v1.GetChainResponse.chain:type_name -> magrathea.sign.v1.ManifestChain
+	1,  // 6: magrathea.api.v1.GatekeeperService.SetVerdicts:input_type -> magrathea.api.v1.SetVerdictsRequest
+	4,  // 7: magrathea.api.v1.GatekeeperService.ListVerdicts:input_type -> magrathea.api.v1.ListVerdictsRequest
+	7,  // 8: magrathea.api.v1.GatekeeperService.ListScope:input_type -> magrathea.api.v1.ListScopeRequest
+	10, // 9: magrathea.api.v1.GatekeeperService.GetGatekeeper:input_type -> magrathea.api.v1.GetGatekeeperRequest
+	12, // 10: magrathea.api.v1.GatekeeperService.GetChain:input_type -> magrathea.api.v1.GetChainRequest
+	2,  // 11: magrathea.api.v1.GatekeeperService.SetVerdicts:output_type -> magrathea.api.v1.SetVerdictsResponse
+	5,  // 12: magrathea.api.v1.GatekeeperService.ListVerdicts:output_type -> magrathea.api.v1.ListVerdictsResponse
+	8,  // 13: magrathea.api.v1.GatekeeperService.ListScope:output_type -> magrathea.api.v1.ListScopeResponse
+	11, // 14: magrathea.api.v1.GatekeeperService.GetGatekeeper:output_type -> magrathea.api.v1.GetGatekeeperResponse
+	13, // 15: magrathea.api.v1.GatekeeperService.GetChain:output_type -> magrathea.api.v1.GetChainResponse
+	11, // [11:16] is the sub-list for method output_type
+	6,  // [6:11] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_gatekeeper_proto_init() }
@@ -161,9 +1018,9 @@ func file_magrathea_api_v1_gatekeeper_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_api_v1_gatekeeper_proto_rawDesc), len(file_magrathea_api_v1_gatekeeper_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   14,
 			NumExtensions: 0,
-			NumServices:   0,
+			NumServices:   1,
 		},
 		GoTypes:           file_magrathea_api_v1_gatekeeper_proto_goTypes,
 		DependencyIndexes: file_magrathea_api_v1_gatekeeper_proto_depIdxs,

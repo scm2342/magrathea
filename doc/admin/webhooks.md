@@ -62,6 +62,8 @@ sender logs it and counts it (`magrathea_webhook_deliveries_total{result="secret
 | `access.requested` | an access request waits | the request (ID); the device name and the claimed name of the person (not verified) |
 | `scim.held` | the SCIM brake holds a deactivation | the IdP and the user (IDs) |
 | `consent.restricted` | the gate of the documents restricted devices ("enforce now" or the step after a deadline) | the devices (IDs and names, at most 20) |
+| `gatekeeper.restricted` | a verdict of a gatekeeper started its restriction of devices, or the hourly step started a restriction that waited for the rule of the last owner ([Gatekeepers](gatekeepers.md)) | the gatekeeper (its ID and its name) and the devices (IDs and names, at most 20) |
+| `gatekeeper.released` | a restriction of a gatekeeper ended: its verdict `ok`, or the end of its verdict | the gatekeeper and the devices (IDs and names, at most 20; another cause can still restrict a device) |
 | `role.lapsed` | roles lapsed: their holders did not attest the duties of the role (a required attestation of a role), or nobody confirmed their entry of the access review in its period (the name in the event is, for example, `dave (viewer, review)`) | the users with the role (IDs, logins and roles, at most 20) |
 | `backup.target_pending` | a new or changed backup target, or new backup recipients, wait for the waiting time | the target (its ID, its name, its kind and its location) or the recipients, the end of the waiting time, and the author |
 | `backup.target_active` | the waiting time of a target or of the recipients ended, or a root approval applied the target at once | the target or the recipients |
@@ -152,4 +154,4 @@ The webhook can select these kinds only when all server nodes have the release o
 - `approvals.*`: the feature `check/approval-requirements`.
 - `alert.limit_longer` and `alert.idp_auth_time`: the feature `check/session-limit`.
 - `alert.identity_limit`: the feature `check/fixes-0.60`.
-- `alert.gatekeeper_ended`: the feature `gatekeeper/verdicts`.
+- `alert.gatekeeper_ended`, `gatekeeper.restricted` and `gatekeeper.released`: the feature `gatekeeper/verdicts`.

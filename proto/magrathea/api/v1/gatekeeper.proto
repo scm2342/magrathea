@@ -6,6 +6,7 @@ package magrathea.api.v1;
 option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
 
 import "magrathea/api/v1/config.proto";
+import "magrathea/sign/v1/sign.proto";
 
 // GatekeeperToken is the secret of a gatekeeper (plan 79 §4.1): the text MGK1:<base64url of this message>. The other
 // system keeps it in its store of secrets; the state has only the public key. The same fields as ProposerToken.
@@ -16,4 +17,101 @@ message GatekeeperToken {
   repeated ProposerTarget targets = 4; // the API of the server nodes
   string gatekeeper_id = 5;
   bytes seed = 6; // the Ed25519 seed (32 bytes)
+}
+
+// GatekeeperService is the API of a gatekeeper (plan 79 §4.2, §4.3). Only a signed request with the key of an active
+// gatekeeper reaches it (the allow-list of the kind gatekeeper); each answer has only the data of this gatekeeper and its
+// scope. Each node serves it only after the gate gatekeeper/verdicts. The limits on each node: 120 calls in one hour,
+// of which 60 SetVerdicts.
+service GatekeeperService {
+  // A signed batch of verdicts (magrathea.sign.v1.GatekeeperVerdictBatch). The node submits it and waits for the
+  // apply; the answer has the result of each entry from the state after the apply. A refusal of the whole batch (the
+  // signature, the network, the time) is FailedPrecondition; its message has the time of the state.
+  rpc SetVerdicts(SetVerdictsRequest) returns (SetVerdictsResponse);
+  // The last verdict of each device (or of the devices of the request) of this gatekeeper.
+  rpc ListVerdicts(ListVerdictsRequest) returns (ListVerdictsResponse);
+  // The devices of the scope: the ID, the name, the state and the key.
+  rpc ListScope(ListScopeRequest) returns (ListScopeResponse);
+  // The settings and the state of this gatekeeper, and the time of its last batch.
+  rpc GetGatekeeper(GetGatekeeperRequest) returns (GetGatekeeperResponse);
+  // The manifest chain of the network from version 1 (the chain file of a verifier).
+  rpc GetChain(GetChainRequest) returns (GetChainResponse);
+}
+
+message SetVerdictsRequest {
+  magrathea.sign.v1.Signed batch = 1; // GatekeeperVerdictBatch, purpose "gatekeeper-verdict"
+}
+
+message SetVerdictsResponse {
+  repeated VerdictResult results = 1; // in the order of the batch
+  int64 state_time_ms = 2; // the time of the state after the apply
+}
+
+// VerdictResult is the result of one entry: applied (the state of the device changed), unchanged, recorded (the
+// gatekeeper is paused: no new cause), last-owner (no cause: the device is the last one of the active owners),
+// outside-scope, carries-traffic, unknown-device, or invalid-state, invalid-reason, invalid-text, invalid-end.
+message VerdictResult {
+  string device_id = 1;
+  string result = 2;
+}
+
+message ListVerdictsRequest {
+  repeated string device_ids = 1; // empty: all devices
+}
+
+message ListVerdictsResponse {
+  repeated VerdictRecord verdicts = 1;
+  int64 state_time_ms = 2;
+}
+
+// VerdictRecord is the last verdict of this gatekeeper for one device.
+message VerdictRecord {
+  string device_id = 1;
+  string state = 2; // ok, restrict or pending (the start of the mode required)
+  string reason = 3;
+  string text = 4;
+  int64 time_ms = 5; // the time of the batch
+  int64 end_ms = 6;
+  string result = 7; // the result of the last entry (VerdictResult)
+  int64 changed_ms = 8; // the time of the state at the last change of the verdict
+  bool cause = 9; // this gatekeeper restricts the device now
+}
+
+message ListScopeRequest {}
+
+message ListScopeResponse {
+  repeated ScopeDevice devices = 1;
+}
+
+// ScopeDevice is a device of the scope. A higher key epoch is a key rotation of the same device; a new join is a new
+// device ID.
+message ScopeDevice {
+  string device_id = 1;
+  string name = 2;
+  string state = 3; // the device state: pending, active, suspended, lapsed, quarantined, revoked
+  uint64 key_epoch = 4;
+  string key_id = 5; // base64url of the key ID of the signing key of the device
+  bool restricted = 6; // the device has a cause now (of this or of another gatekeeper, or of the documents)
+}
+
+message GetGatekeeperRequest {}
+
+message GetGatekeeperResponse {
+  string id = 1;
+  string name = 2;
+  string scope_kind = 3; // group or profile
+  string scope_name = 4;
+  string mode = 5; // verdict or required
+  bool paused = 6;
+  int64 expires_ms = 7;
+  int64 last_time_ms = 8; // the time of the last accepted batch: the next batch needs a later time
+  int64 state_time_ms = 9;
+  string help = 10;
+  bool presence = 11;
+}
+
+message GetChainRequest {}
+
+message GetChainResponse {
+  magrathea.sign.v1.ManifestChain chain = 1;
 }

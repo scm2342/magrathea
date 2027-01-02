@@ -524,3 +524,23 @@ message RotateDeviceKeys {
   bytes new_signing_pubkey = 5;
   int64 time_ms = 6;
 }
+
+// A batch of verdicts of a gatekeeper (release 0.60, plan 79 §4.2, §4.3, ADR-0105 item 4): signed by the key of the
+// gatekeeper (purpose "gatekeeper-verdict"). The state machine of each node checks the signature, the network, the
+// gatekeeper and the time: later than the time of the last batch of this gatekeeper and near the time of the state.
+message GatekeeperVerdictBatch {
+  uint32 version = 1; // 1
+  string network_id = 2;
+  string gatekeeper_id = 3; // gtk_<ULID>
+  int64 time_ms = 4; // the clock of the gatekeeper; rises from batch to batch
+  repeated GatekeeperVerdict verdicts = 5; // 1 to 1000; each device at most one time
+}
+
+// GatekeeperVerdict is the wanted state of one device.
+message GatekeeperVerdict {
+  string device_id = 1;
+  string state = 2; // ok or restrict
+  string reason = 3; // [a-z0-9-]{1,32}
+  string text = 4; // plain text for the user, at most 200 characters
+  int64 end_ms = 5; // 0: no end; else after time_ms and at most 365 days later
+}

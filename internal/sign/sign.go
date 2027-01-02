@@ -89,6 +89,8 @@ const (
 	// (plan 73 §3). PurposeWorkloadToken: the same body, signed by the key from the value of the class token.
 	PurposeWorkloadEnroll Purpose = "workload-enroll"
 	PurposeWorkloadToken  Purpose = "workload-token"
+	// PurposeGatekeeperVerdict: a batch of verdicts of a gatekeeper, signed by the key of the gatekeeper (plan 79 §4.3).
+	PurposeGatekeeperVerdict Purpose = "gatekeeper-verdict"
 )
 
 // Limits against resource exhaustion by large or malformed objects.

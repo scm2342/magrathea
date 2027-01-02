@@ -26,6 +26,10 @@ const (
 	IdentityLimit = "alert.identity_limit"
 	// GatekeeperEnded (release 0.60, plan 79 §4.7, question 659): the causes of a revoked or expired gatekeeper ended.
 	GatekeeperEnded = "alert.gatekeeper_ended"
+	// GatekeeperRestricted and GatekeeperReleased (release 0.60, plan 79 §4.10): a verdict of a gatekeeper started a
+	// cause of devices, or a cause of a gatekeeper ended (an ok, or the end of the verdict).
+	GatekeeperRestricted = "gatekeeper.restricted"
+	GatekeeperReleased   = "gatekeeper.released"
 	// ConsentRestricted: the gate of the documents restricted devices (release 0.35, plan 47 §4.6, S-116).
 	ConsentRestricted = "consent.restricted"
 	// RoleLapsed: roles lapsed without their attestation (release 0.40, plan 47 §7.1).
@@ -48,4 +52,4 @@ const (
 var Kinds = []string{AccessRequested, BackupMissing, BackupStale, ConfigRollback, GatekeeperEnded, IdentityLimit, IdpAuthTime, LimitLonger, LogDiverged,
 	OldVoter, ReportsMissing, SignerRefused,
 	UnloggedCert, ApprovalsLoweringActive, ApprovalsLoweringCancelled, ApprovalsLoweringPending, BackupDisabled, BackupFailed, BackupTargetActive, BackupTargetCancelled, BackupTargetPending,
-	ChangeProposed, ConsentRestricted, DevicePending, RoleLapsed, ScimHeld}
+	ChangeProposed, ConsentRestricted, DevicePending, GatekeeperReleased, GatekeeperRestricted, RoleLapsed, ScimHeld}

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
@@ -50,6 +51,13 @@ func FuzzApply(f *testing.F) {
 		&raftv1.ResumeGatekeeper{GatekeeperId: gk}, &raftv1.RevokeGatekeeper{GatekeeperId: gk}) {
 		b, _ := proto.Marshal(op)
 		f.Add(uint8(0), uint8(1), b)
+	}
+	// Plan 79 §4.3: a batch of verdicts of this gatekeeper, signed with its key.
+	if s, err := sign.SignMessage(sign.PurposeGatekeeperVerdict, &signv1.GatekeeperVerdictBatch{Version: 1,
+		NetworkId: n.f.payload.GetNetworkId(), GatekeeperId: gk, TimeMs: n.now, Verdicts: []*signv1.GatekeeperVerdict{
+			{DeviceId: n.owner.device, State: "restrict", Reason: "no-agent"}}}, gkKey); err == nil {
+		b, _ := proto.Marshal(&raftv1.GatekeeperVerdicts{Batch: s})
+		f.Add(uint8(raftv1.CommandType_COMMAND_TYPE_GATEKEEPER_VERDICTS), uint8(1), b)
 	}
 	index := n.index
 	f.Fuzz(func(t *testing.T, kind, version uint8, data []byte) {

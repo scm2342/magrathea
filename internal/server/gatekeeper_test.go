@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -16,6 +17,8 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/machine"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -24,7 +27,7 @@ import (
 // TestGatekeeperRestriction (plan 79 §4.4, step b): a cause of a gatekeeper restricts the device as the consent gate:
 // the blocklist has its operational certificates with other groups, the renewal gives only mg:restricted (also for an
 // auto-restricted device, G-06: its certificate with mg:new-device is blocked), the configuration of the server node
-// accepts mg:restricted at the API port without a document (G-01). A gatekeeper key reaches no procedure yet.
+// accepts mg:restricted at the API port without a document (G-01). A gatekeeper key reaches only its own service.
 func TestGatekeeperRestriction(t *testing.T) {
 	e := newEnv(t, time.Second)
 	ctx := context.Background()
@@ -54,7 +57,7 @@ func TestGatekeeperRestriction(t *testing.T) {
 	if fw := string(snap.bundles[e.net.NodeID].GetNebulaConfig()); !strings.Contains(fw, "mg:restricted") {
 		t.Errorf("the configuration of the server node does not accept mg:restricted:\n%s", fw)
 	}
-	// A gatekeeper key reaches no procedure (its service comes with the verdicts).
+	// A gatekeeper key reaches no procedure outside its service.
 	if m, err := e.srv.lookupMachine(ctx, key.Public().ID()); err != nil || m.kind != machine.Gatekeeper || m.id != gk {
 		t.Fatalf("the gatekeeper key: %+v %v", m, err)
 	}
@@ -132,5 +135,181 @@ func TestGatekeeperRestriction(t *testing.T) {
 	fp, _ := c.Fingerprint()
 	if slices.Contains(blocked(), strings.ToUpper(fp)) {
 		t.Error("the certificate with only mg:restricted is on the blocklist")
+	}
+}
+
+// gkClient is a client of the GatekeeperService with signed requests of the key.
+func (e *env) gkClient(key sign.Signer) apiv1connect.GatekeeperServiceClient {
+	return apiv1connect.NewGatekeeperServiceClient(apiclient.New([][]byte{e.net.TLSPin}, key, e.net.NodeID), e.url)
+}
+
+// signedBatch is the batch, signed by key.
+func signedBatch(t *testing.T, key sign.Signer, b *signv1.GatekeeperVerdictBatch) *apiv1.SetVerdictsRequest {
+	t.Helper()
+	s, err := sign.SignMessage(sign.PurposeGatekeeperVerdict, b, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &apiv1.SetVerdictsRequest{Batch: s}
+}
+
+// TestGatekeeperAPI (plan 79 §4.3, R-5, R-6): the verdicts through the real entry point with a signed request of the
+// gatekeeper key: the result of each entry from the state, the cause of a device of the scope, a refused batch (a
+// repeated time with the time of the state, a false signature, the batch of another gatekeeper), the other procedures
+// of the gatekeeper, a device and a proposer are refused, a paused and a revoked gatekeeper, the rate limit.
+func TestGatekeeperAPI(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	if _, err := e.state.Exec(`UPDATE users SET state = 'active'`); err != nil {
+		t.Fatal(err)
+	}
+	var owner string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	desk := e.enroll(e.makeUserToken(laptop, owner, "auto"), "desk")
+	gid, gk := mustID(ids.Group), mustID(ids.Gatekeeper)
+	key, _, _ := sign.GenerateEd25519()
+	if res := e.changeSet(laptop, op(&raftv1.CreateGroup{Id: gid, Name: "managed"}),
+		op(&raftv1.SetDeviceGroups{DeviceId: desk.id, GroupIds: []string{gid}}),
+		&raftv1.Operation{Op: &raftv1.Operation_CreateGatekeeper{CreateGatekeeper: &raftv1.CreateGatekeeper{Id: gk,
+			Name: "wonko", PublicKey: key.Public().Key, Settings: &raftv1.GatekeeperSettings{ScopeKind: "group", ScopeId: gid,
+				Mode: "verdict", Help: "https://help.example.com", ExpiresMs: time.Now().Add(time.Hour).UnixMilli()}}}}); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	c := e.gkClient(key)
+	info, err := c.GetGatekeeper(ctx, connect.NewRequest(&apiv1.GetGatekeeperRequest{}))
+	if err != nil || info.Msg.GetName() != "wonko" || info.Msg.GetScopeName() != "managed" || info.Msg.GetLastTimeMs() != 0 ||
+		info.Msg.GetStateTimeMs() == 0 {
+		t.Fatalf("GetGatekeeper: %v %v", info, err)
+	}
+	batch := func(ms int64, list ...*signv1.GatekeeperVerdict) *signv1.GatekeeperVerdictBatch {
+		return &signv1.GatekeeperVerdictBatch{Version: 1, NetworkId: e.net.NetworkID, GatekeeperId: gk, TimeMs: ms,
+			Verdicts: list}
+	}
+	restrict := func(dev string) *signv1.GatekeeperVerdict {
+		return &signv1.GatekeeperVerdict{DeviceId: dev, State: "restrict", Reason: "no-agent", Text: "The agent is missing."}
+	}
+	t1 := time.Now().UnixMilli()
+	r, err := c.SetVerdicts(ctx, connect.NewRequest(signedBatch(t, key, batch(t1, restrict(desk.id), restrict(e.net.NodeID),
+		restrict(laptop.id), restrict(mustID(ids.Device)), &signv1.GatekeeperVerdict{DeviceId: mustID(ids.Device), State: "block"}))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, x := range r.Msg.GetResults() {
+		got = append(got, x.GetResult())
+	}
+	if want := []string{"applied", "unknown-device", "outside-scope", "unknown-device", "invalid-state"}; !slices.Equal(got, want) {
+		t.Errorf("the results %v, want %v", got, want)
+	}
+	restricted := func(dev string) bool {
+		var on bool
+		_ = e.state.QueryRow(`SELECT EXISTS (SELECT 1 FROM restricted_devices WHERE device_id = ?)`, dev).Scan(&on)
+		return on
+	}
+	if !restricted(desk.id) || restricted(laptop.id) {
+		t.Fatal("the cause of the device of the scope")
+	}
+	var actor, details string
+	if err := e.state.QueryRow(`SELECT actor, details FROM audit_events WHERE action = 'gatekeeper.restricted' AND target = ?`,
+		desk.id).Scan(&actor, &details); err != nil || actor != gk || !strings.Contains(details, `"kind":"gatekeeper"`) {
+		t.Errorf("the audit line of the state machine: %q %q %v", actor, details, err)
+	}
+	// A repeated time: refused as a whole, with the time of the state.
+	_, err = c.SetVerdicts(ctx, connect.NewRequest(signedBatch(t, key, batch(t1, &signv1.GatekeeperVerdict{DeviceId: desk.id,
+		State: "ok"}))))
+	var ce *connect.Error
+	if !errors.As(err, &ce) || ce.Code() != connect.CodeFailedPrecondition || ce.Meta().Get(machine.StateTimeHeader) == "" ||
+		!strings.Contains(ce.Message(), "the time of the state") {
+		t.Fatalf("a repeated time: %v", err)
+	}
+	// A false signature, the batch of another gatekeeper: refused by the server.
+	other, _, _ := sign.GenerateEd25519()
+	if _, err := c.SetVerdicts(ctx, connect.NewRequest(signedBatch(t, other, batch(t1+1, restrict(desk.id))))); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("a false signature: %v", err)
+	}
+	b := batch(t1+1, restrict(desk.id))
+	b.GatekeeperId = mustID(ids.Gatekeeper)
+	if _, err := c.SetVerdicts(ctx, connect.NewRequest(signedBatch(t, key, b))); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("the batch of another gatekeeper: %v", err)
+	}
+	// The reads of the gatekeeper.
+	lv, err := c.ListVerdicts(ctx, connect.NewRequest(&apiv1.ListVerdictsRequest{}))
+	if err != nil || len(lv.Msg.GetVerdicts()) != 2 {
+		t.Fatalf("ListVerdicts: %v %v", lv, err)
+	}
+	for _, v := range lv.Msg.GetVerdicts() {
+		if (v.GetDeviceId() == desk.id) != v.GetCause() || v.GetTimeMs() != t1 {
+			t.Errorf("a verdict: %v", v)
+		}
+	}
+	sc, err := c.ListScope(ctx, connect.NewRequest(&apiv1.ListScopeRequest{}))
+	if err != nil || len(sc.Msg.GetDevices()) != 1 || sc.Msg.GetDevices()[0].GetDeviceId() != desk.id ||
+		sc.Msg.GetDevices()[0].GetKeyId() != desk.signer.Public().ID().String() || !sc.Msg.GetDevices()[0].GetRestricted() {
+		t.Fatalf("ListScope: %v %v", sc, err)
+	}
+	ch, err := c.GetChain(ctx, connect.NewRequest(&apiv1.GetChainRequest{}))
+	if err != nil || len(ch.Msg.GetChain().GetManifests()) == 0 {
+		t.Fatalf("GetChain: %v %v", ch, err)
+	}
+	// ok gives the groups back.
+	if _, err := c.SetVerdicts(ctx, connect.NewRequest(signedBatch(t, key, batch(t1+1, &signv1.GatekeeperVerdict{
+		DeviceId: desk.id, State: "ok"})))); err != nil || restricted(desk.id) {
+		t.Fatalf("ok: %v", err)
+	}
+	// A device and a proposer can not call the service.
+	if _, err := e.gkClient(laptop.signer).ListScope(ctx, connect.NewRequest(&apiv1.ListScopeRequest{})); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("a device calls ListScope: %v", err)
+	}
+	prpKey, _, _ := sign.GenerateEd25519()
+	if res := e.changeSet(laptop, &raftv1.Operation{Op: &raftv1.Operation_CreateProposer{CreateProposer: &raftv1.CreateProposer{
+		Id: mustID(ids.Proposer), Name: "ci", PublicKey: prpKey.Public().Key, Types: []string{"groups"},
+		ExpiresMs: time.Now().Add(time.Hour).UnixMilli()}}}); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if _, err := e.gkClient(prpKey).SetVerdicts(ctx, connect.NewRequest(signedBatch(t, prpKey, batch(t1+2, restrict(desk.id))))); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("a proposer calls SetVerdicts: %v", err)
+	}
+	// A paused gatekeeper records a restrict; a revoked gatekeeper is refused.
+	if res := e.changeSet(laptop, &raftv1.Operation{Op: &raftv1.Operation_PauseGatekeeper{PauseGatekeeper: &raftv1.PauseGatekeeper{
+		GatekeeperId: gk}}}); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	r, err = c.SetVerdicts(ctx, connect.NewRequest(signedBatch(t, key, batch(t1+3, restrict(desk.id)))))
+	if err != nil || r.Msg.GetResults()[0].GetResult() != "recorded" || restricted(desk.id) {
+		t.Fatalf("a paused gatekeeper: %v %v", r, err)
+	}
+	if res := e.changeSet(laptop, &raftv1.Operation{Op: &raftv1.Operation_RevokeGatekeeper{RevokeGatekeeper: &raftv1.RevokeGatekeeper{
+		GatekeeperId: gk}}}); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if _, err := c.GetGatekeeper(ctx, connect.NewRequest(&apiv1.GetGatekeeperRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Errorf("a revoked gatekeeper: %v", err)
+	}
+}
+
+// TestGatekeeperRateLimit (plan 79 §4.13): 120 calls in one hour, of which 60 SetVerdicts, for each gatekeeper.
+func TestGatekeeperRateLimit(t *testing.T) {
+	now := time.Now()
+	for i := range 60 {
+		if gatekeeperSets.Allow("gtk_limit", now) != 0 {
+			t.Fatalf("SetVerdicts %d refused", i)
+		}
+	}
+	if gatekeeperSets.Allow("gtk_limit", now) == 0 {
+		t.Error("the 61st SetVerdicts in a minute")
+	}
+	for i := range 120 {
+		if gatekeeperCalls.Allow("gtk_limit", now) != 0 {
+			t.Fatalf("call %d refused", i)
+		}
+	}
+	if gatekeeperCalls.Allow("gtk_limit", now) == 0 || gatekeeperCalls.Allow("gtk_other", now) != 0 {
+		t.Error("the 121st call, or the bucket of another gatekeeper")
 	}
 }

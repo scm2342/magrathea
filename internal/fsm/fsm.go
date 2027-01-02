@@ -99,6 +99,8 @@ type apply struct {
 	rotated map[string][]byte
 	// events counts the webhook events of this entry (their IDs, webhook.go).
 	events int
+	// audits counts the audit lines that the state machine writes in this entry (their IDs, gatekeeper_verdicts.go).
+	audits int
 	// queued are the devices of the local queue of a node that commit in this entry (identity.go, question 660).
 	queued []queuedCommit
 }
@@ -173,6 +175,7 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_REPORT_WINDOW:                {1: applyReportWindow},              // release 0.53 (plan 65 §3.6)
 	raftv1.CommandType_COMMAND_TYPE_REPORT_READ:                  {1: applyReportRead},                // release 0.53 (plan 65 §4)
 	raftv1.CommandType_COMMAND_TYPE_START_IDENTITY_EPOCH:         {1: applyStartIdentityEpoch},        // release 0.60 (plan 77 §4.4)
+	raftv1.CommandType_COMMAND_TYPE_GATEKEEPER_VERDICTS:          {1: applyGatekeeperVerdicts},        // release 0.60 (plan 79 §4.3)
 }
 
 // AppliedIndex returns the index and term of the last applied entry.

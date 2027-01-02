@@ -184,7 +184,7 @@ func (c *configService) Propose(ctx context.Context, req *connect.Request[apiv1.
 			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the author is not this proposer, or an "+
 				"approval of a proposer"))
 		}
-		user, actor["proposer"] = prop.id, prop.name
+		user, actor["proposer"], actor["kind"] = prop.id, prop.name, "proposer" // plan 79 §4.1: the kind
 	} else {
 		var err error
 		if user, err = s.caller(ctx, adminRoles); err != nil {
