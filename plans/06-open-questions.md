@@ -2767,3 +2767,24 @@ library first.
      gatekeeper or a proposer of another system has no attacker ID; A9 is only "an IdP or a SCIM client".
      **Recommendation:** A9 becomes "an IdP, a SCIM client or another system with a machine identity (a gatekeeper, a
      proposer)". **Decision (the owner, 2027-01-02):** the recommendation.
+
+#### The Go package for a workload (80, ADR-0107, IDEA-0083; 2027-01-02)
+
+679. The acceptance of ADR-0107 (80 §3): the repository gets a generated copy of the patched Nebula (approximately 190
+     files), and all binaries use it. It is an exception to ADR-0040 ("only the patches") and to the non-goal of
+     plan 01 ("no fork of Nebula"). It ends when upstream has the patches. **Recommendation:** accept. Without it, a Go
+     program that imports our package gets Nebula without the security fix of patch 0004.
+680. The reports of the other patches to upstream Nebula (80 §8, `third_party/README.md`): 0001 and 0004 have pull
+     requests (#2132, #2174). 0002 (the number of handshake tries in a log line), 0003 (the keepalive of an accepted
+     connection) and 0005 (the lifetime of a denied entry) are not reported, and the copy of Nebula can not go away
+     before each one is merged or unnecessary. **Recommendation:** public pull requests for 0002 and 0003 now, because
+     they depend on nothing; 0005 after the first answer of the maintainers to #2132 or #2174, because it needs both.
+     The agent writes the patches and the texts, the owner reviews and sends them. The release does not wait for them.
+681. An advisory of Nebula that affects our copy (80 §5): the scanner of a user who imports our Go package does not see
+     Nebula in it. **Recommendation:** for each such advisory, the owner publishes a security advisory for Magrathea on
+     GitHub together with the fixed release, and asks for an entry in the Go vulnerability database. The agent writes
+     the text. It is a standing duty as long as the copy exists. Without it, only the changelog tells these users.
+682. The name of the public Go package (80 §4): `pkg/embed` has the same package name as `embed` of the Go standard
+     library, so a program that uses both must rename one import. **Recommendation:** `pkg/workload`. It is the term of
+     the documentation and of `magrathea workload run`, and `workload.Start` reads well. The alternative: keep
+     `pkg/embed`, as the C library `libmagrathea-embed`. A later change breaks each application.

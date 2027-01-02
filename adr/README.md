@@ -110,3 +110,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0104](0104-the-identity-of-the-caller-from-the-certificate.md) | The identity of the caller from the certificate, with rows only for changed callers | Accepted |
 | [ADR-0105](0105-an-external-gatekeeper.md) | An external gatekeeper can restrict a device without a human | Accepted |
 | [ADR-0106](0106-workload-run.md) | `magrathea workload run`: an instance of a workload class for each executable, one process for each connection | Accepted |
+| [ADR-0107](0107-a-generated-copy-of-the-patched-nebula.md) | A generated copy of the patched Nebula in the module, until upstream has the patches | Proposed |

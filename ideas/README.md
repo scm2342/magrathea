@@ -86,7 +86,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0080](0080-a-network-wide-identity-epoch.md) | An identity epoch for the whole network, for a mass reduction of whole devices (ADR-0104) | New | ADR-0104 |
 | [IDEA-0081](0081-the-device-proof-on-android.md) | The proof of the device ID for an external gatekeeper on Android | New | ADR-0105 |
 | [IDEA-0082](0082-no-outbound-to-restricted-devices.md) | No outbound traffic to a restricted device by default | New | ADR-0040, ADR-0105 |
-| [IDEA-0083](0083-a-go-package-for-an-instance-of-a-workload-class.md) | A Go package for an instance of a workload class (`pkg/embed`) | New | ADR-0102, ADR-0040, ADR-0104, ADR-0004, ADR-0075 |
+| [IDEA-0083](0083-a-go-package-for-an-instance-of-a-workload-class.md) | A Go package for an instance of a workload class (`pkg/embed`) | Promoted to plan 80 / ADR-0107 (release 0.61) | ADR-0107, ADR-0102, ADR-0040, ADR-0104, ADR-0004, ADR-0075 |
 
 ## Rules (ADR-0031)
 
