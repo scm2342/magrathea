@@ -643,7 +643,7 @@ changed lines with the tests. All steps are in 0.60 (question 662).
     removes the gone targets (else the state machine refuses the change); `show` marks them `(gone)`.
   - The test of the identity oracle (plan 77) changes the destinations at random; the compiler tests check the
     negative cases (another gatekeeper, two gatekeepers, the end of the cause, a device that is not restricted).
-- [ ] **(h) The proof of the device ID.** Migration 98; the purposes `device-key` and `device-proof`; the statements
+- [x] **(h) The proof of the device ID.** Migration 98; the purposes `device-key` and `device-proof`; the statements
   of the voters in `SignEntitlements`; `GetOwnKeyStatements`; `ProveDevice` in the agent with the consent and the
   polkit action; `magrathea device prove`; `pkg/deviceproof` with the longest chain; `magrathea gatekeeper
   verify-proof`. Independent of the steps b to g, except the scope for the statements (step b). Tests: each reason of
@@ -652,6 +652,32 @@ changed lines with the tests. All steps are in 0.60 (question 662).
   (R-15); the consent for each audience and `-forget`; the polkit action; `FuzzVerifyProof`. Docs:
   `doc/admin/gatekeepers.md` (the link of the devices, the format of the proof, "a proof does not say active"),
   `doc/user/daily-use.md` (the consent for a proof), the package documentation. Size: approximately 1,500 lines.
+  Done (2027-01-02). Deviations and small defaults:
+  - The state machine ignores `device_keys` before the gate (as a node of 0.59), and `statemodel.DeviceKey` gives no
+    key before the gate; a batch with only statements is refused then. A removal of the check of the gate is not
+    caught by a test (the second check hides it).
+  - A statement of a key or key epoch that is not the current one, or of a device outside the scope, is skipped, not
+    refused (a normal race with a rotation). The state machine also refuses a time after the seal (`notAhead`). A
+    statement of a new key epoch replaces the old one also with the same time. The validity is
+    `SignedValidity(EntitlementValidity)` of the device.
+  - `GetOwnKeyStatements` gives the names of the voters without a valid statement (`missing_voters`); the CLI prints
+    them as a note. The agent reads the statements at each proof (no cache: a proof needs a server node).
+  - The local API: `ProveDevice` and `ForgetProofAudience`, with the call action `use`; the handler asks
+    `org.magrathea.agent.prove` (auth_self, as `grant`) for a new consent and for `-forget`, and `prove-other`
+    (auth_admin) for a user who did not join, also in the socket group. On Windows the user who joined gets `prove`.
+    The agent keeps at most 64 audiences in `agent.json` (`proof_audiences`). The proof time is the clock of the
+    device with the offset to the server nodes.
+  - `pkg/deviceproof` also has `Make`, `Encode`, `Decode`, `CheckRequest`, `CheckAudience`, `SetChain`,
+    `ChainVersion`, `MemoryNonces` (at most 2^20 nonces; full: refused) and `ReasonOf`. The reasons: `bad-format`,
+    `old-reader`, `bad-chain`, `shorter-chain`, `no-majority`, `bad-signature`, `wrong-network`, `wrong-audience`,
+    `wrong-data`, `old`, `future`, `replay`. A proof has at most 64 KiB and 64 statements. A statement counts only
+    when its `voter_id` is the node of its vote key.
+  - `magrathea gatekeeper verify-proof` has `-chain <file>` and `-nonce-file <file>` (the used nonces with their end;
+    without it, no replay check between calls). The CLI does not keep the longest chain between calls.
+  - A proof with the old key and its old statements stays valid until the end of the statements, also after a
+    rotation or a revocation (the docs say so: the other system compares the key epoch with `ListScope`).
+  - Not tested: the real polkit dialog, the proof on macOS, Windows and the BSDs at run time (only `go vet`), the VM
+    test (step i).
 - [ ] **(i) The VM test, plan 39 and the status.** The VM test `gatekeeper` (§6); plan 39 (§9); `README.md`; the
   review of all changed pages of `doc/` against the code. Size: approximately 700 lines.
 
