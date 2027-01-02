@@ -39,6 +39,7 @@ A duration flag (for example `-valid`, `-grace` or `-since`) accepts hours and m
 - [Idle devices and network access](network-access.md): the idle limit and the confirmation limit of devices.
 - [Client settings](client-settings.md): settings in layers, override rules, the posture report.
 - [Unmanaged devices](unmanaged-clients.md): devices with a plain Nebula, for example Mobile Nebula.
+- [Gatekeepers](gatekeepers.md): a device management system restricts a device of its scope with a signed verdict.
 - [WireGuard bridges](wireguard.md): devices with a standard WireGuard app through a bridge.
 - [Local hooks](hooks.md): programs of the host admin that run at the events of the agent.
 

@@ -128,10 +128,22 @@ func (p *proposerDevice) CredentialKey(context.Context) (*[32]byte, error) { ret
 // NewProposerClient is a client of the proposer of the token: it checks the manifest chain of a target from the
 // fingerprint of the token first (TLS with the pins of the token).
 func NewProposerClient(ctx context.Context, tok *apiv1.ProposerToken) (*Client, error) {
+	targets, err := verifiedTargets(ctx, tok.GetNetworkId(), tok.GetNetworkFingerprint(), tok.GetTargets())
+	if err != nil {
+		return nil, err
+	}
+	use := proto.Clone(tok).(*apiv1.ProposerToken)
+	use.Targets = targets
+	dev := &proposerDevice{tok: use, signer: sign.NewEd25519Signer(ed25519.NewKeyFromSeed(tok.GetSeed()))}
+	return &Client{dev: dev, networkID: tok.GetNetworkId(), proposerID: tok.GetProposerId(), Now: time.Now}, nil
+}
+
+// verifiedTargets checks the manifest chain of the network of a token of a machine identity from its fingerprint (as
+// an agent before a join; TLS with the pins of the token), and returns the targets of the token whose node is in the
+// current manifest, with its pin.
+func verifiedTargets(ctx context.Context, networkID string, fingerprint []byte, tokTargets []*apiv1.ProposerTarget) ([]*apiv1.ProposerTarget, error) {
 	var lastErr error
-	var targets []*apiv1.ProposerTarget
-	verified := false
-	for _, t := range tok.GetTargets() {
+	for _, t := range tokTargets {
 		c := apiv1connect.NewEnrollServiceClient(apiclient.New(t.GetPins(), nil, ""), t.GetBase())
 		resp, err := c.GetNetworkManifests(ctx, connect.NewRequest(&apiv1.GetNetworkManifestsRequest{}))
 		if err != nil {
@@ -143,7 +155,7 @@ func NewProposerClient(ctx context.Context, tok *apiv1.ProposerToken) (*Client, 
 			lastErr = errors.New("no manifest")
 			continue
 		}
-		chain, err := manifest.New(ms[0], tok.GetNetworkFingerprint())
+		chain, err := manifest.New(ms[0], fingerprint)
 		if err != nil {
 			return nil, fmt.Errorf("admin: the manifests of the network of the token: %w", err)
 		}
@@ -153,23 +165,16 @@ func NewProposerClient(ctx context.Context, tok *apiv1.ProposerToken) (*Client, 
 				return nil, fmt.Errorf("admin: the manifests of the network of the token: %w", err)
 			}
 		}
-		if chain.Current().GetNetworkId() != tok.GetNetworkId() {
+		if chain.Current().GetNetworkId() != networkID {
 			return nil, errors.New("admin: the token names another network than its fingerprint")
 		}
-		targets = proposerTargets(chain.Current(), tok.GetTargets())
-		verified = true
-		break
+		targets := proposerTargets(chain.Current(), tokTargets)
+		if len(targets) == 0 {
+			return nil, errors.New("admin: no server node of the token is in the current manifest: make a new token")
+		}
+		return targets, nil
 	}
-	if !verified {
-		return nil, fmt.Errorf("admin: no server node of the token answered: %v", lastErr)
-	}
-	if len(targets) == 0 {
-		return nil, errors.New("admin: no server node of the token is in the current manifest: make a new token")
-	}
-	use := proto.Clone(tok).(*apiv1.ProposerToken)
-	use.Targets = targets
-	dev := &proposerDevice{tok: use, signer: sign.NewEd25519Signer(ed25519.NewKeyFromSeed(tok.GetSeed()))}
-	return &Client{dev: dev, networkID: tok.GetNetworkId(), proposerID: tok.GetProposerId(), Now: time.Now}, nil
+	return nil, fmt.Errorf("admin: no server node of the token answered: %v", lastErr)
 }
 
 // proposerTargets are the targets of the token whose node is in the manifest, with the pin of the manifest (S-229): a

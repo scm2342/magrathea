@@ -12,6 +12,12 @@ completion zsh	no: a command of the host	no: a command of the host	no: a command
 docs	no: a command of the host	no: a command of the host	no: a command of the host
 down	no: a command of the host	no: a command of the host	no: a command of the host
 edge	no: a command of the host (the edge service)	no: a command of the host (the edge service)	no: a command of the host (the edge service)
+gatekeeper chain	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)
+gatekeeper scope	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)
+gatekeeper show	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)
+gatekeeper sync	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)
+gatekeeper verdict	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)
+gatekeeper verdicts	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)
 k8s operator	no: a process in a Kubernetes cluster	no: a process in a Kubernetes cluster	no: a process in a Kubernetes cluster
 k8s proxy	no: a process in a Kubernetes cluster	no: a process in a Kubernetes cluster	no: a process in a Kubernetes cluster
 gateway check	no: a command of the host (root)	no: a command of the host (root)	no: a command of the host (root)

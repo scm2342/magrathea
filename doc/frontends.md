@@ -138,6 +138,8 @@ The CLI, the web GUI, the TUI and MCP have the same functions. The TUI runs each
 - **The local consent of a service device** to its reports is a command of the host for root: `reports service on`
   and `reports service off`. The request of an owner (`admin report service`) is in each frontend; MCP has only its
   end.
+- **The client of a gatekeeper** (`gatekeeper`) runs on the other system with the token of the gatekeeper, not with
+  the login of a person ([Gatekeepers](admin/gatekeepers.md)).
 - **A passkey** needs a browser: the TUI and the CLI use the password and the TOTP code; the web GUI can also use a
   passkey.
 - **The local diagnostic capture** of a device is in the CLI, the TUI, the web GUI of the device and the Android app,

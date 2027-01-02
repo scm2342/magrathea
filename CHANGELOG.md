@@ -17,6 +17,19 @@ state of the server nodes automatically; an older binary refuses a newer state.
   bridge. The revocation of a gatekeeper ends its causes with the webhook event `alert.gatekeeper_ended`. The proposer
   and the gatekeeper share one base of machine identities (the token `MGP1:` or `MGK1:`; a key is never the key of a
   device or of another machine identity).
+- The verdicts of a gatekeeper (plan 79 step c, ADR-0105): the Connect service `GatekeeperService` (`SetVerdicts`,
+  `ListVerdicts`, `ListScope`, `GetGatekeeper`, `GetChain`) for a signed request of a gatekeeper key only, after the
+  gate `gatekeeper/verdicts`, with 120 calls in one hour of which 60 `SetVerdicts` on each node. A batch of at most
+  1000 verdicts (`restrict` or `ok`, a reason code, a text for the user, an optional end) is signed by the gatekeeper
+  (purpose `gatekeeper-verdict`); the state machine of each node checks the key, the network and the time (later than
+  the last batch, within 10 minutes of the time of the state) in the new node command `GATEKEEPER_VERDICTS`. `restrict`
+  adds the cause of the gatekeeper to a device of its scope; `ok` ends only this cause; a device of the last active
+  owner gets no cause (the hourly step tries again); the end of a verdict ends the cause in the step. The state machine
+  writes the audit lines (the actor is the gatekeeper, with the kind) and the webhook events `gatekeeper.restricted`
+  and `gatekeeper.released`; the audit lines of a proposer have the kind too. `magrathea gatekeeper verdict|sync|
+  verdicts|scope|show|chain` is the client with the token (`-token-file`, `MAGRATHEA_GATEKEEPER_TOKEN_FILE` or
+  `MAGRATHEA_GATEKEEPER_TOKEN`); it checks each batch on another server node of the token. The page
+  `doc/admin/gatekeepers.md`.
 - `magrathea workload run` (Linux; in `magrathea` and in the minimal build `magrathea-agent`) runs an instance of a
   workload class for each executable, also a shell script: one process (the handler) for each connection of one port,
   as inetd does, with the identity of the caller in `MAGRATHEA_IDENTITY`, `MAGRATHEA_KIND`, `MAGRATHEA_LOGIN` and

@@ -1,0 +1,182 @@
+# Gatekeepers
+
+A **gatekeeper** is a machine identity of the network for a device management system (the other system). The other
+system knows facts that Magrathea does not know: for example, the agent of the other system was removed from a laptop,
+or its disk is not encrypted. With a signed verdict, the gatekeeper restricts a device of its scope, and it ends its
+own restriction when the device is correct again. No person approves a verdict. Magrathea does not examine the device
+itself: the verdict comes from the other system, and it is only as good as the reports of that system.
+
+A gatekeeper is not a management of the devices: it sends no settings, no commands and no software to a device. It can
+only remove access, never give more access than the policy gives.
+
+## What a gatekeeper can do
+
+| A gatekeeper can | A gatekeeper can not |
+|------------------|----------------------|
+| restrict a device of its scope (`restrict`) | restrict a server node, or a device outside its scope |
+| end its own restriction of a device (`ok`) | end a restriction of the documents, of another gatekeeper, a suspension or a revocation |
+| read its verdicts, its scope (the devices with their names, states and key IDs) and the manifest chain | read other data of the network, or call another procedure of the API |
+| | restrict the last free device of the active owners |
+
+The key of a gatekeeper is an Ed25519 key. The state has only its public key; the token `MGK1:…` has the private key,
+the network, its fingerprint and the API addresses of the server nodes. Keep the token in the store of secrets of the
+other system. A gatekeeper has an expiry (at most 365 days). At most 8 gatekeepers that are not revoked are in a
+network.
+
+## The scope
+
+The scope of a gatekeeper is one group or one profile. A device is in the scope when it is in the group (directly,
+through its profile or through its user), or when it has the profile. These devices are never in a scope:
+
+- a server node;
+- a device without an agent: an unmanaged device, the device of a Kubernetes Service, an instance of a workload class
+  and a WireGuard peer;
+- a device that carries traffic for other hosts: a subnet gateway, an exit node and the host of a WireGuard bridge.
+
+A change set that makes a device of a scope a gateway, an exit node or the host of a bridge is refused. A device that
+leaves the scope (another group, another profile) loses the restriction of this gatekeeper at once. The review of such
+a change set has at least the risk class high, and it names the devices.
+
+## The verdicts
+
+A verdict is the wanted state of one device: `restrict` or `ok`, a reason code, a short text for the user and an
+optional end. The gatekeeper sends the verdicts in a signed batch. This diagram shows a batch from the other system to
+the blocklist of the other hosts:
+
+```mermaid
+sequenceDiagram
+    participant G as The other system
+    participant N as A server node
+    participant S as The state machine of each node
+    participant D as The device
+    participant H as The other hosts
+    G->>N: SetVerdicts, a signed request with the signed batch
+    N->>N: check the gatekeeper key, the form and the signature of the batch
+    N->>S: the batch in a node command (Raft)
+    S->>S: check the gate, the key, the network and the time, then apply each entry
+    N-->>G: the result of each entry, from the state
+    G->>N: ListVerdicts on another server node (the check of the client)
+    S-->>H: the new blocklist with the old certificates of the device
+    D->>N: the renewal
+    N-->>D: a certificate with only mg:restricted
+```
+
+The batch (the message `GatekeeperVerdictBatch`, signed with the purpose `gatekeeper-verdict`) has the network ID, the
+gatekeeper ID, a time and 1 to 1000 entries, at most 256 KiB. A device is at most one time in a batch. The state
+machine of each server node refuses the whole batch, with no change of the state, when one of these is true:
+
+- The gate `gatekeeper/verdicts` is not open (a server node has an older release).
+- The gatekeeper is revoked or expired, or the signature is not from its current key (also the old key after a key
+  rotation).
+- The network ID or the gatekeeper ID is another one.
+- The time of the batch is not later than the time of the last accepted batch of this gatekeeper (an old or a repeated
+  batch), or it is more than 10 minutes from the time of the state. The message of the refusal has the time of the
+  state, so that you can compare the clock of the other system.
+
+Thus one server node alone can not make, change or replay a verdict. Each entry has these checks:
+
+| Field | Rule |
+|-------|------|
+| `device_id` | a device of the network |
+| `state` | `restrict` or `ok` |
+| `reason` | `a`-`z`, `0`-`9` and `-`, 1 to 32 characters; necessary for `restrict` |
+| `text` | plain text of one line, at most 200 characters, no control characters |
+| `end_ms` | 0 (no end), or after the time of the batch and at most 365 days later |
+
+The result of each entry:
+
+| Result | Meaning |
+|--------|---------|
+| `applied` | the state of the device changed: the restriction of this gatekeeper started, changed (a new reason, text or end) or ended |
+| `unchanged` | the same state as before: no audit line, no webhook event |
+| `recorded` | a `restrict` of a paused gatekeeper: recorded, no new restriction |
+| `last-owner` | a `restrict` of the last free device of the active owners: recorded, no restriction yet (refer to [The last owner](#the-last-owner)) |
+| `outside-scope` | the device is not in the scope (also a device without an agent) |
+| `carries-traffic` | the device is in the group or the profile, but it is a gateway, an exit node or the host of a bridge |
+| `unknown-device` | no device has the ID in the network (also the ID of a server node) |
+| `invalid-state`, `invalid-reason`, `invalid-text`, `invalid-end` | the entry has a wrong field; the other entries of the batch apply |
+
+`ok` ends only the restriction of the same gatekeeper, also when the device left the scope. An `ok` of a paused
+gatekeeper applies too. A verdict with an end stops at the next hourly step after the end (at most about one hour
+later; the result becomes `ended`).
+
+### The last owner
+
+A gatekeeper can not restrict the last free device of the active owners: a device of an active owner stays free when no
+other active device of an active owner is free of all restrictions. Such a verdict has the result `last-owner`. The
+state machine tries again in each hourly step, and it starts the restriction when another active owner device is free.
+An owner can always reach the API of the server nodes from a restricted device.
+
+## The causes of a restriction
+
+A device can have more causes of a restriction at the same time: the gate of the [documents](consent.md#the-gate) and
+the verdict of each gatekeeper. Each cause ends alone, and the device stays restricted while it has one cause. A
+restriction does this:
+
+- Each operational certificate of the device with other groups goes on the blocklist of the other hosts. A new
+  certificate has only the group `mg:restricted`. The agent renews at once when its groups change.
+- The device reaches only the API of the server nodes, so that the user sees the reason and the device gets its
+  groups back without a new join.
+- A cause comes before the restriction of a new device (`mg:new-device`).
+- A restricted host serves no [service of a device](services.md), and a restricted device sends no reports.
+
+A device that does not reach a server node keeps its certificate until its end. The other hosts refuse its old
+certificates with their new blocklist.
+
+A suspension, a lapse and a revocation are states of the device, not causes: no verdict changes them.
+
+## The client: magrathea gatekeeper
+
+The other system can use the command `magrathea gatekeeper`, or the API (refer to [The API](#the-api)). The command
+reads the token from `-token-file`, from the file in `MAGRATHEA_GATEKEEPER_TOKEN_FILE`, or from
+`MAGRATHEA_GATEKEEPER_TOKEN`. It checks the manifest chain of the network from the fingerprint of the token first.
+
+```sh
+export MAGRATHEA_GATEKEEPER_TOKEN_FILE=/run/secrets/magrathea-gatekeeper
+magrathea gatekeeper verdict -device dev_01… -restrict -reason no-agent -text "The agent of Wonko is missing."
+magrathea gatekeeper verdict -device dev_01… -ok
+magrathea gatekeeper sync -file verdicts.json   # a JSON list; more than 1000 entries go in more batches
+magrathea gatekeeper verdicts                   # the last verdict of each device
+magrathea gatekeeper scope                      # the devices of the scope: ID, name, state, key epoch, key ID
+magrathea gatekeeper show                       # the settings, the state and the time of the last batch
+magrathea gatekeeper chain -out chain.txt       # the manifest chain from version 1 (base64)
+```
+
+- `-end` accepts a time (RFC 3339) or a duration (`72h`, `7d`).
+- The file of `sync` is a JSON list of objects with `device`, `state`, `reason`, `text` and `end` (the same values as
+  the flags): `[{"device": "dev_01…", "state": "restrict", "reason": "no-agent", "end": "2027-02-01T00:00:00Z"}]`.
+- The time of a batch is the clock of the host, and at least 1 ms after the time of the last batch.
+- After each batch, the command reads the verdicts of the batch from another server node of the token. A server node
+  can answer "applied" and not submit the batch; the other node then does not have the verdicts. The command waits at
+  most 30 seconds for the replication, prints each difference and ends with an error. A token with one server node
+  gets no check (the command says so).
+- `-json` prints the results and the differences as one JSON object.
+
+## The API
+
+The Connect service `magrathea.api.v1.GatekeeperService` (`proto/magrathea/api/v1/gatekeeper.proto`) accepts only a
+signed request with the key of an active gatekeeper (the request signature of the agent, with the key ID of the
+gatekeeper). It has these procedures: `SetVerdicts`, `ListVerdicts`, `ListScope`, `GetGatekeeper` and `GetChain`. Each
+other procedure of the API refuses the key. Each server node permits 120 calls in one hour for each gatekeeper, of which
+60 `SetVerdicts`.
+
+- `SetVerdicts` gives the result of each entry in the order of the batch, and the time of the state. A refusal of the
+  whole batch is `FailedPrecondition`; its metadata `Magrathea-State-Time-Ms` has the time of the state.
+- A device ID stays the same across a key rotation of the device (`ListScope` shows a higher key epoch). A new join is
+  a new device ID. A device that is not in `ListScope` left the scope or was removed.
+
+## The audit log and the webhooks
+
+The state machine writes an audit line for each change of the state of a device: `gatekeeper.restricted`,
+`gatekeeper.released` and `gatekeeper.verdict` (a new reason, text or end of a restriction). The actor is the ID of
+the gatekeeper; the details have the kind `gatekeeper`, its name, the state, the reason and the result. A repeated
+verdict writes no line. The [webhook events](webhooks.md#the-events) `gatekeeper.restricted` and
+`gatekeeper.released` name the gatekeeper and the devices.
+
+## Make a gatekeeper
+
+An owner makes a gatekeeper with the operation `CreateGatekeeper` in a change set (critical; an owner must be the
+author or an approver, also in a network with one owner). The operation has the name, the public key, the scope, the
+mode, the limits of the brake, the help text and the expiry. The CLI, the TUI and the web GUI have no command that makes
+a gatekeeper; MCP does not propose it (the token is a secret). The revocation (`RevokeGatekeeper`) ends all
+restrictions of the gatekeeper with the webhook event `alert.gatekeeper_ended`.
