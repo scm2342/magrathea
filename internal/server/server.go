@@ -158,6 +158,7 @@ type Server struct {
 	pruned atomic.Int64
 
 	enrollMu sync.Mutex // one enrollment at a time: address selection and Raft apply
+	reportMu sync.Mutex // one version report at a time: a report with older values must not come after a newer one
 
 	cacheMu sync.Mutex
 	cache   *snapshot // compiled configurations at one applied index

@@ -337,8 +337,12 @@ func (s *Server) ReportVersion(ctx context.Context, sharePub []byte) error {
 }
 
 // reportVersion is one step of ReportVersion. done: the state has the report (nothing was sent). always: send it also
-// then (SignEntitlements uses it as an entry that confirms the replica, S-692).
+// then (SignEntitlements uses it as an entry that confirms the replica, S-692). The two callers are different
+// goroutines: each one reads its values and submits them alone, else the older values can replace the newer ones, and
+// the next report comes only after 5 minutes.
 func (s *Server) reportVersion(ctx context.Context, sharePub []byte, always bool) (bool, error) {
+	s.reportMu.Lock()
+	defer s.reportMu.Unlock()
 	features := fsm.Features()
 	var version, stored, storedSigner, storedProtection string
 	var storedShare, storedNebula []byte

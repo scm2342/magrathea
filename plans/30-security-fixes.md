@@ -4646,6 +4646,9 @@ accepted risk: the signatures of the voters expire, so the signer refuses).
   behind stays as a limit (a note in ADR-0104, plan 39). Tests: `TestSignEntitlementsBehind`.
   The ends of the reductions also start at the seal of the entry (`boundedSealTime`), not at the older time of a quiet
   network.
+  A follow-up (the level B test of OpenBSD for 0.60): the report that confirms the replica could replace a newer version
+  report of the same node with older values (the key protection, for up to 5 minutes). Now a node sends one report at a
+  time. Tests: `TestReportVersionOrder`.
 - [x] S-693 (medium, P-AUTHZ; A3; A1-03): the warm-up after a restore does not cover the lifetime of unmanaged devices
   that the backup does not know. Fix: the larger lifetime. Tests: a restore with unmanaged devices.
   Done: after a restore, the warm-up includes the longest lifetime of an unmanaged device. Tests:
