@@ -550,13 +550,37 @@ changed lines with the tests. All steps are in 0.60 (question 662).
   `alert.gatekeeper_expiring`, `alert.gatekeeper_paused`, `alert.gatekeeper_exemption_repeated` (no Prometheus alert:
   the metrics come with step e). The runbooks name the operations (no command yet: step f1 changes them). Two tests of
   step c start the count of the brake again (a scope of two devices permits one cause in 72 hours).
-- [ ] **(e) The display.** `ConfigBundle.restrictions`; the device feature `device/restriction-causes`;
+- [x] **(e) The display.** `ConfigBundle.restrictions`; the device feature `device/restriction-causes`;
   `GetStatusResponse`; `magrathea status` with the label of G-15; the tray; Android (the Go core and the status
   screen); the web GUI of the user; the device list and the device page of the admins (`DeviceInfo.restrictions`); the
   metrics. Tests: the bundle of a device with two causes and a notice; `magrathea status` (a golden test with the
   label); the tray model; the web GUI pages (the gallery); the Android unit test of the model; the metric labels. Docs:
   `doc/user/problems.md` (a restricted device: the reason, the label, the help), `doc/user/android.md`,
   `doc/admin/devices.md`, `doc/admin/monitoring.md`. Size: approximately 950 lines.
+  Done (2027-01-02). No migration. Deviations and small defaults: the list comes from `statemodel.Restrictions` (the
+  same rules as the view `restricted_devices`), only after the gate (before it, the bundle and its hash do not change;
+  a test). `Restriction.cause` has a fourth value `notice`: a notice is not a cause, but it needs an entry. The notice
+  compares the time of the verdict row (`ok` or `pending`) + `fresh_ms` with `networks.consent_step_ms` (the time of
+  the last hourly step), not with the clock, so each node gives the same bundle; it shows after the step, and
+  `deadline_ms` = time + `fresh_ms` + `grace_ms`. The computed cause of a new device has `since_ms` 0 (no state has
+  the time). A held entry and a recorded verdict of a paused gatekeeper are not in the list; an exempt cause is in it
+  with `exempt`. The admin API has no `DeviceInfo`: the fields are `Device.restrictions` (41) and
+  `Device.restriction_not_shown` (42: a cause with an effect, and the last report lacks the capability).
+  `device/restriction-causes` is a capability of the host (`IsHostCapability`), not a feature of the gate: no ratchet,
+  an older agent does not have to update (§7). The lines of the user are in `devclient.RestrictionNotices` (the
+  status, the TUI, the web GUI, the Go core of Android): the consent cause has a line only when the documents do not
+  say it; the texts go through `textsafe`. The tray has the event `restricted` (only the names of the gatekeepers, the
+  lock screen; again each day; also for a notice). The web GUI has the card "Restricted" on "This device"; the device
+  list of the admins has the short text (`admin.RestrictionText`) in the state and all fields in the details; the TUI
+  has the lines on "This device" and the fields "Restricted" and "Message" in the preview of a device; MCP has
+  `restrictions` (the text as `text_not_verified`) in the status and in `list_devices`; the Android Admin tab does not
+  change (the admin functions of Android are in the web GUI). The metric: `magrathea_consent_restricted_devices{cause}`
+  (a device with both causes counts in both; exempt causes do not count), `magrathea_gatekeeper_braked{gatekeeper}`
+  for each gatekeeper that is not revoked, `magrathea_gatekeeper_verdicts_total{gatekeeper, result}` (the name, each
+  entry of a batch on the node that took it); the Prometheus alert `MagratheaGatekeeperBraked` (5 minutes) with the
+  runbook of step d. The gallery has the variant `/device?gallery-access=restricted` and a restricted host in the
+  device list. Not tested: the Kotlin card "Restricted" (no Gradle test in Nix; the Go core has a unit test), the
+  gallery screenshots (not built in this step).
 - [ ] **(f1) The admin CLI (core).** `magrathea admin gatekeeper` with the subcommands `create`, `list`, `show`,
   `set`, `rotate`, `pause`, `resume`, `revoke`, `held` and `decide`; `magrathea admin device exempt|unexempt`.
   Without it, no admin can make a gatekeeper. Tests: the CLI tests with a fake backend.
