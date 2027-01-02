@@ -36,6 +36,10 @@ func (s *staleNode) GetGatekeeper(context.Context, *connect.Request[apiv1.GetGat
 	return connect.NewResponse(&apiv1.GetGatekeeperResponse{LastTimeMs: s.last}), nil
 }
 
+func (s *staleNode) ListScope(context.Context, *connect.Request[apiv1.ListScopeRequest]) (*connect.Response[apiv1.ListScopeResponse], error) {
+	return connect.NewResponse(&apiv1.ListScopeResponse{Devices: s.scope}), nil
+}
+
 func (s *staleNode) ListVerdicts(context.Context, *connect.Request[apiv1.ListVerdictsRequest]) (*connect.Response[apiv1.ListVerdictsResponse], error) {
 	return connect.NewResponse(&apiv1.ListVerdictsResponse{Verdicts: s.list}), nil
 }
@@ -139,7 +143,8 @@ func TestGatekeeperClient(t *testing.T) {
 		!strings.Contains(res3[0].Differences[0], "no verdict of this batch") {
 		t.Fatalf("the check of a false applied: %+v %v", res3, err)
 	}
-	stale.list = []*apiv1.VerdictRecord{{DeviceId: bob.GetId(), State: "ok", TimeMs: res3[0].TimeMs + 1}}
+	stale.list = []*apiv1.VerdictRecord{{DeviceId: bob.GetId(), State: "ok", Result: "unchanged",
+		TimeMs: res3[0].TimeMs + 1}}
 	stale.last = res3[0].TimeMs
 	g.Now = func() time.Time { return time.UnixMilli(res3[0].TimeMs) }
 	res4, err := g.Send(ctx, []*signv1.GatekeeperVerdict{ok})
@@ -170,20 +175,100 @@ func TestSplitVerdicts(t *testing.T) {
 	}
 }
 
-// TestGatekeeperCheckRecorded: the check on another node covers each result that leaves a verdict in the state, also
-// held (the brake): without it, a false node could answer "held" and not submit the batch.
-func TestGatekeeperCheckRecorded(t *testing.T) {
-	stale := &staleNode{}
-	g := &GatekeeperClient{Now: time.Now, CheckWait: 0,
-		targets: []*apiv1.ProposerTarget{{NodeId: "nod_first"}, {NodeId: "nod_other"}},
-		service: func(*apiv1.ProposerTarget) apiv1connect.GatekeeperServiceClient { return stale }}
-	const dev = "dev_01ARZ3NDEKTSV4RRFFQ69G5FAV"
-	list := []*signv1.GatekeeperVerdict{{DeviceId: dev, State: "restrict", Reason: "no-agent"}}
-	for result, want := range map[string]int{"applied": 1, "unchanged": 1, "recorded": 1, "held": 1, "last-owner": 1,
-		"outside-scope": 1, "carries-traffic": 1, "superseded": 1, "unknown-device": 0, "invalid-reason": 0} {
-		res := &BatchResult{TimeMs: 1000, Node: "nod_first", Results: []*apiv1.VerdictResult{{DeviceId: dev, Result: result}}}
-		if err := g.check(context.Background(), res, list); err != nil || len(res.Differences) != want {
-			t.Errorf("%s: %q %v, want %d differences", result, res.Differences, err, want)
+// answerNode is a first node that answers SetVerdicts with results and does not submit the batch.
+type answerNode struct {
+	staleNode
+	results []*apiv1.VerdictResult
+}
+
+func (n *answerNode) SetVerdicts(context.Context, *connect.Request[apiv1.SetVerdictsRequest]) (*connect.Response[apiv1.SetVerdictsResponse], error) {
+	return connect.NewResponse(&apiv1.SetVerdictsResponse{Results: n.results}), nil
+}
+
+// TestGatekeeperCheck (S-670): no answer of the first node skips the check on another node. An answer that does not fit
+// the batch is an error. Each other result is compared with the other node: the verdict, its result, and for
+// unknown-device also the scope.
+func TestGatekeeperCheck(t *testing.T) {
+	const dev, second = "dev_01ARZ3NDEKTSV4RRFFQ69G5FAV", "dev_01ARZ3NDEKTSV4RRFFQ69G5FAW"
+	now := time.UnixMilli(1_800_000_000_000)
+	_, priv, _ := ed25519.GenerateKey(nil)
+	restrict := &signv1.GatekeeperVerdict{DeviceId: dev, State: "restrict", Reason: "no-agent"}
+	result := func(pairs ...string) (out []*apiv1.VerdictResult) {
+		for i := 0; i < len(pairs); i += 2 {
+			out = append(out, &apiv1.VerdictResult{DeviceId: pairs[i], Result: pairs[i+1]})
+		}
+		return out
+	}
+	record := func(result string, after int64) []*apiv1.VerdictRecord {
+		return []*apiv1.VerdictRecord{{DeviceId: dev, State: "restrict", Reason: "no-agent", Result: result,
+			TimeMs: now.UnixMilli() + after}}
+	}
+	for _, c := range []struct {
+		name    string
+		results []*apiv1.VerdictResult
+		other   *staleNode
+		list    []*signv1.GatekeeperVerdict // nil: restrict
+		err     string                      // in the error
+		diff    string                      // in the one difference ("": none)
+	}{
+		{name: "no results", other: &staleNode{}, err: "0 results for 1 entries"},
+		{name: "too many results", results: result(dev, "applied", second, "applied"), other: &staleNode{}, err: "2 results"},
+		{name: "another device", results: result(second, "applied"), other: &staleNode{}, err: "is for the device"},
+		{name: "an unknown result", results: result(dev, "ok\x1b[2J"), other: &staleNode{}, err: `"ok\x1b[2J"`},
+		{name: "a wrong form that is not wrong", results: result(dev, "invalid-reason"), other: &staleNode{}, err: "invalid-reason"},
+		{name: "a wrong form with another result", results: result(dev, "applied"), other: &staleNode{},
+			list: []*signv1.GatekeeperVerdict{{DeviceId: dev, State: "restrict"}}, err: "applied"},
+		{name: "a wrong form", results: result(dev, "invalid-reason"), other: &staleNode{},
+			list: []*signv1.GatekeeperVerdict{{DeviceId: dev, State: "restrict"}}},
+		{name: "unknown, and the other node has it in the scope", results: result(dev, "unknown-device"),
+			other: &staleNode{scope: []*apiv1.ScopeDevice{{DeviceId: dev}}}, diff: "knows the device"},
+		{name: "unknown, and the other node has an old verdict", results: result(dev, "unknown-device"),
+			other: &staleNode{list: record("applied", -5)}, diff: "knows the device"},
+		{name: "unknown on both", results: result(dev, "unknown-device"),
+			other: &staleNode{scope: []*apiv1.ScopeDevice{{DeviceId: second}}}},
+		{name: "applied, but the other node holds it", results: result(dev, "applied"), other: &staleNode{list: record("held", 0)},
+			diff: "has the result held"},
+		{name: "the same result", results: result(dev, "held"), other: &staleNode{list: record("held", 0)}},
+		{name: "a later batch on the other node", results: result(dev, "applied"), other: &staleNode{list: record("unchanged", 9)}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			list := c.list
+			if list == nil {
+				list = []*signv1.GatekeeperVerdict{restrict}
+			}
+			first := &answerNode{results: c.results}
+			g := &GatekeeperClient{tok: &apiv1.GatekeeperToken{NetworkId: "net_x", GatekeeperId: "gtk_x"},
+				signer: sign.NewEd25519Signer(priv), Now: func() time.Time { return now },
+				targets: []*apiv1.ProposerTarget{{NodeId: "nod_first"}, {NodeId: "nod_other"}},
+				service: func(t *apiv1.ProposerTarget) apiv1connect.GatekeeperServiceClient {
+					if t.GetNodeId() == "nod_other" {
+						return c.other
+					}
+					return first
+				}}
+			res, err := g.Send(context.Background(), list)
+			if c.err != "" {
+				if err == nil || !strings.Contains(err.Error(), c.err) || !strings.Contains(err.Error(), "nod_first") {
+					t.Fatalf("the error %v, want %q and the node", err, c.err)
+				}
+				return
+			}
+			if err != nil || len(res) != 1 || res[0].Checked != "nod_other" {
+				t.Fatalf("Send: %+v %v", res, err)
+			}
+			if d := res[0].Differences; (c.diff == "") != (len(d) == 0) || c.diff != "" && !strings.Contains(d[0], c.diff) {
+				t.Errorf("the differences %q, want %q", d, c.diff)
+			}
+		})
+	}
+	// Each result that leaves a verdict needs the verdict on the other node.
+	for _, r := range entryResults {
+		g := &GatekeeperClient{Now: time.Now, targets: []*apiv1.ProposerTarget{{NodeId: "nod_first"}, {NodeId: "nod_other"}},
+			service: func(*apiv1.ProposerTarget) apiv1connect.GatekeeperServiceClient { return &staleNode{} }}
+		res := &BatchResult{TimeMs: now.UnixMilli(), Node: "nod_first", Results: result(dev, r)}
+		err := g.check(context.Background(), res, []*signv1.GatekeeperVerdict{restrict})
+		if want := r != "unknown-device"; err != nil || (len(res.Differences) == 1) != want {
+			t.Errorf("%s: %q %v", r, res.Differences, err)
 		}
 	}
 }

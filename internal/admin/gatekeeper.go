@@ -179,7 +179,7 @@ type BatchResult struct {
 	Results     []*apiv1.VerdictResult
 	StateTimeMs int64
 	Checked     string   // the other node of the check ("": the token has no other node)
-	Differences []string // the entries whose verdict the other node does not have
+	Differences []string // the entries whose result the other node does not confirm
 }
 
 // gatekeeperClockTolerance is the largest time of a batch after the clock of this host (the window of the state machine).
@@ -310,6 +310,10 @@ func (g *GatekeeperClient) sendBatch(ctx context.Context, t int64, list []*signv
 	if err != nil {
 		return nil, timeRefusal(err, t)
 	}
+	if err := checkResults(t, res.Results, list); err != nil {
+		return nil, fmt.Errorf("admin: the server node %s gives a false answer to the batch: %w. The batch is perhaps "+
+			"not applied: send it again with another server node, and tell the admins of the network", res.Node, err)
+	}
 	return res, g.check(ctx, res, list)
 }
 
@@ -327,67 +331,113 @@ func timeRefusal(err error, t int64) error {
 		time.UnixMilli(t).UTC().Format(time.RFC3339Nano), time.UnixMilli(ms).UTC().Format(time.RFC3339Nano))
 }
 
-// recordedResults are the results that leave a verdict in the state (the other node must have it).
-var recordedResults = []string{machine.VerdictApplied, machine.VerdictUnchanged, machine.VerdictRecorded, machine.VerdictLastOwner,
-	machine.VerdictHeld, machine.VerdictOutsideScope, machine.VerdictCarriesTraffic, machine.VerdictSuperseded}
+// checkResults refuses an answer of SetVerdicts that a true server node can not give (S-670): another number or order of
+// the devices, an unknown result, or a result of the form that is not the result of the own check of the entry. So each
+// entry that goes to the check on another node has a known result.
+func checkResults(t int64, results []*apiv1.VerdictResult, list []*signv1.GatekeeperVerdict) error {
+	if len(results) != len(list) {
+		return fmt.Errorf("%d results for %d entries", len(results), len(list))
+	}
+	for i, v := range list {
+		r := results[i]
+		if r.GetDeviceId() != v.GetDeviceId() {
+			return fmt.Errorf("the result %d is for the device %q, the entry is for %s", i+1, clip(r.GetDeviceId()),
+				v.GetDeviceId())
+		}
+		form := machine.CheckVerdict(v, t)
+		if form != "" && r.GetResult() != form || form == "" && !slices.Contains(entryResults, r.GetResult()) {
+			return fmt.Errorf("the device %s has the unknown or wrong result %q", v.GetDeviceId(), clip(r.GetResult()))
+		}
+	}
+	return nil
+}
 
-// check reads the verdicts of the batch from another node of the token (G-12) until it has each recorded entry or
-// CheckWait ends, and writes the differences into res.
+// clip is at most the first 64 bytes of a text of a server node, for an error.
+func clip(s string) string { return s[:min(len(s), 64)] }
+
+// entryResults are the results of an entry with a valid form. Each one except unknown-device leaves a verdict in the
+// state; ended and dropped can come between the apply and the answer.
+var entryResults = []string{machine.VerdictApplied, machine.VerdictUnchanged, machine.VerdictRecorded, machine.VerdictLastOwner,
+	machine.VerdictHeld, machine.VerdictOutsideScope, machine.VerdictCarriesTraffic, machine.VerdictSuperseded,
+	machine.VerdictEnded, machine.VerdictDropped, machine.VerdictUnknownDevice}
+
+// check compares each result of the batch (checkResults accepted them) with another node of the token (G-12), until the
+// other node agrees or CheckWait ends, and writes the differences into res. It asks the other node for each batch: no
+// answer of the first node skips the check.
 func (g *GatekeeperClient) check(ctx context.Context, res *BatchResult, list []*signv1.GatekeeperVerdict) error {
-	want := map[string]*signv1.GatekeeperVerdict{}
-	var devices []string
-	for i, r := range res.Results {
-		if i < len(list) && slices.Contains(recordedResults, r.GetResult()) && r.GetDeviceId() == list[i].GetDeviceId() {
-			want[r.GetDeviceId()] = list[i]
-			devices = append(devices, r.GetDeviceId())
-		}
-	}
-	var other *apiv1.ProposerTarget
-	for _, t := range g.targets {
-		if t.GetNodeId() != res.Node {
-			other = t
-			break
-		}
-	}
-	if other == nil || len(devices) == 0 {
+	i := slices.IndexFunc(g.targets, func(t *apiv1.ProposerTarget) bool { return t.GetNodeId() != res.Node })
+	if i < 0 {
 		return nil
 	}
+	other := g.targets[i]
 	res.Checked = other.GetNodeId()
 	deadline := g.Now().Add(g.CheckWait)
-	for {
-		r, err := g.service(other).ListVerdicts(ctx, connect.NewRequest(&apiv1.ListVerdictsRequest{DeviceIds: devices}))
-		if err != nil {
+	// The wait between two reads doubles: each server node limits the calls of a gatekeeper in one hour.
+	for wait := 500 * time.Millisecond; ; wait = min(2*wait, 4*time.Second) {
+		var err error
+		if res.Differences, err = g.differences(ctx, g.service(other), res, list); err != nil {
 			res.Differences = []string{fmt.Sprintf("the node %s did not answer: %v", other.GetNodeId(), err)}
 			return nil
 		}
-		res.Differences = verdictDifferences(res.TimeMs, want, r.Msg.GetVerdicts())
 		if len(res.Differences) == 0 || !g.Now().Before(deadline) {
 			return nil
 		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(500 * time.Millisecond):
+		case <-time.After(wait):
 		}
 	}
 }
 
-// verdictDifferences are the entries of the batch (time t) that the verdicts of the other node do not have.
-func verdictDifferences(t int64, want map[string]*signv1.GatekeeperVerdict, got []*apiv1.VerdictRecord) []string {
+// differences are the entries of the batch whose result the other node does not confirm. An entry with a wrong form has
+// its result from the own check. For unknown-device, the other node must have no verdict of the device and not have it in
+// the scope (the state machine writes a verdict for each device that it knows).
+func (g *GatekeeperClient) differences(ctx context.Context, other apiv1connect.GatekeeperServiceClient, res *BatchResult,
+	list []*signv1.GatekeeperVerdict) ([]string, error) {
+	var devices []string
+	unknown := false
+	for i, v := range list {
+		devices = append(devices, v.GetDeviceId())
+		unknown = unknown || res.Results[i].GetResult() == machine.VerdictUnknownDevice
+	}
+	r, err := other.ListVerdicts(ctx, connect.NewRequest(&apiv1.ListVerdictsRequest{DeviceIds: devices}))
+	if err != nil {
+		return nil, err
+	}
 	have := map[string]*apiv1.VerdictRecord{}
-	for _, v := range got {
+	for _, v := range r.Msg.GetVerdicts() {
 		have[v.GetDeviceId()] = v
 	}
+	scope := map[string]bool{}
+	if unknown {
+		r, err := other.ListScope(ctx, connect.NewRequest(&apiv1.ListScopeRequest{}))
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range r.Msg.GetDevices() {
+			scope[d.GetDeviceId()] = true
+		}
+	}
 	var out []string
-	for dev, v := range want {
-		h := have[dev]
+	for i, v := range list {
+		dev, result, h := v.GetDeviceId(), res.Results[i].GetResult(), have[v.GetDeviceId()]
 		switch {
-		case h == nil || h.GetTimeMs() < t:
+		case machine.CheckVerdict(v, res.TimeMs) != "":
+		case result == machine.VerdictUnknownDevice:
+			if h != nil || scope[dev] {
+				out = append(out, fmt.Sprintf("%s: the other node knows the device (the first result: %s)", dev, result))
+			}
+		case h == nil || h.GetTimeMs() < res.TimeMs:
 			out = append(out, fmt.Sprintf("%s: the other node has no verdict of this batch", dev))
-		case h.GetTimeMs() == t && (h.GetState() != v.GetState() || h.GetReason() != v.GetReason()):
+		case h.GetTimeMs() > res.TimeMs: // a later batch of this gatekeeper replaced the verdict
+		case h.GetState() != v.GetState() || h.GetReason() != v.GetReason():
 			out = append(out, fmt.Sprintf("%s: the other node has the state %s", dev, h.GetState()))
+		case h.GetResult() != result:
+			out = append(out, fmt.Sprintf("%s: the other node has the result %s (the first result: %s)", dev, h.GetResult(),
+				result))
 		}
 	}
 	slices.Sort(out)
-	return out
+	return out, nil
 }

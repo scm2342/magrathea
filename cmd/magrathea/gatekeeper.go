@@ -287,8 +287,8 @@ func gatekeeperCommand() *command {
 	}
 }
 
-// errDifference: another node does not have the verdicts of a batch that a node answered as applied.
-var errDifference = errors.New("another server node does not have all verdicts of the batch: a server node can " +
+// errDifference: another node does not confirm the results of a batch.
+var errDifference = errors.New("another server node does not confirm all results of the batch: a server node can " +
 	"answer with a false result; send the batch again and tell the admins of the network")
 
 // gatekeeperSend sends the verdicts and prints the result of each entry and the check on another node.

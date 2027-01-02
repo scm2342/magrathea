@@ -343,10 +343,13 @@ magrathea gatekeeper verify-proof -audience mdm -data 3f7a… 'MGD1:…'  # a pr
   the time of the last batch from two server nodes of the token (when two answer) and uses the lower one. When a server
   node gives a time that puts a batch more than 10 minutes after the clock of the host, the command signs nothing. It
   ends with an error that names the server node and both times.
-- After each batch, the command reads the verdicts of the batch from another server node of the token. A server node
-  can answer "applied" and not submit the batch; the other node then does not have the verdicts. The command waits at
-  most 30 seconds for the replication, prints each difference and ends with an error. A token with one server node
-  gets no check (the command says so).
+- The command refuses an answer that does not fit the batch: another number or another order of the devices, or an
+  unknown result. Then it ends with an error.
+- After each batch, the command compares each result with another server node of the token. A server node can answer
+  `applied` and not submit the batch; the other node then does not have the verdicts. For `unknown-device`, the other
+  node must have no verdict of the device and must not have it in the scope. The command waits at most 30 seconds for
+  the replication, prints each difference and ends with an error. A token with one server node gets no check (the
+  command says so).
 - `-json` prints the results and the differences as one JSON object.
 
 ## The API
