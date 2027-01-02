@@ -24,6 +24,7 @@ import (
 	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/scm2342/magrathea/internal/resolved"
 	"github.com/scm2342/magrathea/internal/zone"
+	"github.com/slackhq/nebula/cert"
 	"golang.org/x/term"
 )
 
@@ -303,7 +304,11 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 		defer rot.stop()
 		rot.check()
 		n := &upNebula{p: p, d: d, self: self, cred: u.cred, env: env, log: log, out: stderr}
-		if err := n.ensure(); err != nil {
+		if !n.disconnected() && n.certEnded(time.Now()) {
+			// The device was off for longer than its certificate. Nebula refuses this certificate, so only the agent
+			// can help: it takes the bootstrap certificate at its start, and the next check starts Nebula.
+			fmt.Fprintln(stdout, "The certificate of this device has ended. The agent gets a new one, then Nebula starts.")
+		} else if err := n.ensure(); err != nil {
 			return fail(err)
 		}
 		sigs := make(chan os.Signal, 2)
@@ -413,6 +418,16 @@ func (n *upNebula) answers() bool {
 func (n *upNebula) disconnected() bool {
 	_, err := n.d.readBeneath(n.p.rel(n.p.dir), "disconnected", 4096)
 	return err == nil
+}
+
+// certEnded tells whether the certificate of the current generation ended before now.
+func (n *upNebula) certEnded(now time.Time) bool {
+	b, err := n.d.readBeneath(n.p.rel(n.p.dir), filepath.Join("current", "host.crt"), 1<<20)
+	if err != nil {
+		return false
+	}
+	c, _, err := cert.UnmarshalCertificateFromPEM(b)
+	return err == nil && now.After(c.NotAfter())
 }
 
 // ensure starts Nebula if it does not answer on its control socket. While the device is disconnected, it does not

@@ -156,6 +156,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
   acceptance criteria of the gatekeeper.
 - The review names a user as the policy does: `user:alice gets tcp/22 on 3 hosts` (it showed the group of the
   certificate, `group:u:alice`). The effects hash does not change.
+- **Fixed (`magrathea up`):** after a time off that was longer than the lifetime of the certificate (approximately one
+  day with the defaults), `magrathea up` ended with "nebula certificate for this host is expired", and the device could
+  not come back. Now the agent starts without Nebula and takes the bootstrap certificate; then Nebula starts.
 - **Fixed:** a data directory with `#`, `?` or `%` in its path: SQLite ended the name at this character, so the
   databases of a node had the same file or did not open. The default directories are not affected.
 
