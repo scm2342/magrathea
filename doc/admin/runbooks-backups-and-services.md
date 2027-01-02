@@ -162,10 +162,10 @@ Signs: the alert `MagratheaIdentityCallerLimit` or `MagratheaIdentityCallersNear
 cause: more than 2000 rows, also only from new devices ([The limit](service-identity.md#the-limit)). The labels
 `kind` and `name` of the alert name the identity.
 
-1. Find the mode of the service of a device: MCP `list_services` shows `identity_mode` and `identity_mode_reason`.
-   - `table` with the reason `warm-up`: wait until `identity_cert_from`. After it, the host gets the mode
+1. Find the mode after the state in the admin list ([See the mode](service-identity-modes.md#see-the-mode)).
+   - `mode table: waits for the warm-up until <time>`: wait until this time. After it, the host gets the mode
      `certificate`, and only the changed callers count.
-   - `table` with the reason `capability`: update the agent of the host.
+   - `mode table: waits for the capability …`: update the agent of the host, the proxy or the library.
    - `strict`: the option `identity: strict` keeps the table. Remove the option when the service does not need it.
    - `certificate`: the rows of the changed callers are more than the limit. After a removal of a group from many
      users, the server nodes start an [identity epoch](service-identity-modes.md#the-identity-epoch) of the group
@@ -179,4 +179,4 @@ cause: more than 2000 rows, also only from new devices ([The limit](service-iden
 3. When the backend does not need the identity, turn the option off: of the service or its offer, the field identity
    of the namespace entry, or the option of the workload class.
 
-Check: the alert ends, and the admin list shows `on (active)`.
+Check: the alert ends, and the admin list shows `on (active; …)`.

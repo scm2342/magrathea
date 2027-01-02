@@ -141,13 +141,14 @@ application can read them, as on each other Nebula host.** The option only adds 
 library (and the table of the admitted users before a connection). The privacy page says this for the users.
 
 With `-identity on`, `magrathea admin workload class list` shows the effective identity of the caller after the
-option: `on (active)`, or `on (waits: more callers than the limit)` when an instance has more than 2000 rows and gets
-no table (refer to [The state of the identity](service-identity.md#the-state-of-the-identity)). The mode follows the
-state, for example `on (active; mode certificate)`.
+option: `on (active; …)`, or `on (waits: more callers than the limit; …)` when an instance has more than 2000 rows
+and gets no table (refer to [The state of the identity](service-identity.md#the-state-of-the-identity)). The
+mode follows the state, for example `on (active; mode certificate)`.
 
-An instance with the capability `device/service-identity-cert` gets the mode `certificate`: it has rows only for the
-changed callers and the server nodes, and it takes the identity of each other caller from the certificate of the
-tunnel. The option `-identity-strict on` keeps the mode `table` with a row for each caller. Refer to
+After the [warm-up](service-identity-modes.md#when-a-host-gets-the-mode-certificate) of the network, an instance with
+the capability `device/service-identity-cert` gets the mode `certificate`: it has rows only for the changed callers
+and the server nodes, and it takes the identity of each other caller from the certificate of the tunnel. The option
+`-identity-strict on` keeps the mode `table` with a row for each caller. Refer to
 [The identity of the caller: a row or the certificate](service-identity-modes.md).
 
 ## The enrollment

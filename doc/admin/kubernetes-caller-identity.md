@@ -90,7 +90,7 @@ You need a backend that verifies the signed header (refer to
    magrathea admin k8s cluster put -name prod -namespace 'tools:db:gitlab*:identity=gitlab'
    ```
 
-4. Check the state. The line `Identity:` shows `on (active)`:
+4. Check the state. The line `Identity:` shows `on (active; …)`:
 
    ```sh
    magrathea admin k8s service show prod tools/gitlab
@@ -122,20 +122,20 @@ number of the devices in the tables of the callers now.
 
 ### The state of the identity
 
-`magrathea admin k8s service show` shows the state in the line `Identity:`: `on (active)`, `on (waits: <reason>)` or
-`off`. The reasons for `waits`:
+`magrathea admin k8s service show` shows the state in the line `Identity:`: `on (active; mode …)`,
+`on (waits: <reason>; mode …)` or `off`. The reasons for `waits`:
 
 - the feature gate `k8s/identity`;
 - the proxy version without the capability `device/service-identity-signed`;
 - the Service without the annotation `magrathea.io/proxy-protocol: v2`;
 - more callers than the limit.
 
-The mode of the identity is `certificate`, `table` or `strict`, with the reason of the mode `table` (refer to
-[The identity of the caller: a row or the certificate](service-identity-modes.md)). MCP shows it in
-`list_k8s_clusters` (`identity_mode`, `identity_mode_reason`, `identity_cert_from`).
+The mode is `certificate`, `table` (with the reason) or `strict` ([See the
+mode](service-identity-modes.md#see-the-mode)).
 
-The web GUI (the page Kubernetes), the TUI (the device tab) and MCP (`list_k8s_clusters`) show the same state. The
-operator sets the conditions `Identity` and `IdentityWaitsForProxyProtocol` on the Service (refer to
+The web GUI (the page Kubernetes) and MCP (`list_k8s_clusters`) show the same state and mode. The device tab of the
+TUI shows the state without the mode. The operator sets the conditions `Identity` and
+`IdentityWaitsForProxyProtocol` on the Service (refer to
 [The conditions of a Service](kubernetes.md#the-conditions-of-a-service)).
 
 The operator sees a change of the namespace entry at its next full comparison: each 5 minutes, or each 2 minutes while

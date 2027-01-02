@@ -101,14 +101,11 @@ device (each identity on a host), a Kubernetes Service and a [workload class](wo
 | State | Content |
 |-------|---------|
 | `off` | the option does not permit it: the backend gets the kind `unknown` (or a signed header without the identity) |
-| `on (active)` | the host has the rows of the callers (in the mode `table` or `certificate`) |
-| `on (waits: <reason>)` | the option permits it, but the host has no rows. The reasons: a feature gate (`services/identity`, `k8s/identity`), the capability of the host (its agent or proxy is too old), more callers than the limit, and for Kubernetes the annotation of the Service |
+| `on (active; mode …)` | the host has the rows of the callers; the mode is `certificate`, `table` (with the reason) or `strict` |
+| `on (waits: <reason>; mode …)` | the option permits it, but the host has no rows. The reasons: a feature gate (`services/identity`, `k8s/identity`), the capability of the host (its agent or proxy is too old), more callers than the limit, and for Kubernetes the annotation of the Service |
 
-- `magrathea admin service list` shows it after each identity of a service, the web GUI in the column of the state,
-  and MCP in `identity_state` (`list_services`, `list_workload_classes`).
-- The mode: MCP shows `identity_mode` (`certificate`, `table` or `strict`), `identity_mode_reason` (the reason of the
-  mode `table`: `gate`, `warm-up` or `capability`) and `identity_cert_from` (the end of the warm-up) in
-  `list_services`, `list_k8s_clusters` and `list_workload_classes`.
+The commands, the pages of the web GUI, the fields of MCP and each text of the mode are in
+[See the mode](service-identity-modes.md#see-the-mode).
 
 ### The limit
 
@@ -133,7 +130,7 @@ The signals:
 - The webhook event `alert.identity_limit` comes when an identity starts to wait for the limit.
 
 The steps are in the runbook [The identity of the caller waits for the
-  limit](runbooks-backups-and-services.md#the-identity-of-the-caller-waits-for-the-limit).
+limit](runbooks-backups-and-services.md#the-identity-of-the-caller-waits-for-the-limit).
 
 ### The stored rows
 

@@ -35,11 +35,11 @@ The node `/metrics` also has a metric for each of these features. The linked pag
 - `magrathea_wireguard_bridge_up` and `magrathea_service_proxy_up` are 1 when the bridge or the proxy runs. They are 0
   when it does not run, or when the host sent no report for two hours.
 - `magrathea_workload_tokens_used_up` counts the valid tokens with more than one use that are used up.
-- `magrathea_identity_callers` is the number of the callers of one service identity (`kind` `service`), Kubernetes
-  Service (`k8s`, the name `<cluster>/<namespace>/<Service>`) or workload class (`workload`, the most callers of one
-  instance). It is there only when the server nodes count the callers: the state is `on (active)` or waits for the
-  limit. `magrathea_identity_waiting` is 1 for each identity that waits; the label `reason` is `gate`, `capability`,
-  `annotation` or `limit`.
+- `magrathea_identity_callers` is the number of the rows of the callers of one service identity (`kind` `service`),
+  Kubernetes Service (`k8s`, the name `<cluster>/<namespace>/<Service>`) or workload class (`workload`, the most
+  callers of one instance). It is there only when the server nodes count the callers: the state is active or waits for
+  the limit. `magrathea_identity_waiting` is 1 for each identity that waits; the label `reason` is `gate`,
+  `capability`, `annotation` or `limit`.
 
 ## The limits of the devices
 
