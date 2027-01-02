@@ -478,7 +478,7 @@ changed lines with the tests. All steps are in 0.60 (question 662).
   approves. The metric of the restricted devices does not change until step e. The replay and snapshot test is in
   `gatekeeper_test.go`, not in `agreement_test.go`; the tests write rows of `device_restrictions` directly (no verdict
   yet). Docs: the alert in `doc/admin/webhooks.md` and `CHANGELOG.md`.
-- [ ] **(c) The verdicts and the client CLI.** The proto of §4.2 (`gen-proto`); `COMMAND_TYPE_GATEKEEPER_VERDICTS`;
+- [x] **(c) The verdicts and the client CLI.** The proto of §4.2 (`gen-proto`); `COMMAND_TYPE_GATEKEEPER_VERDICTS`;
   `applyGatekeeperVerdicts` with the checks of §4.3; `GatekeeperService` (`SetVerdicts`, `ListVerdicts`, `ListScope`,
   `GetGatekeeper`, `GetChain`); the rate limits; the webhook events `gatekeeper.restricted` and `gatekeeper.released`;
   the audit lines; the client `magrathea gatekeeper` with the check on another node. Tests: each check of §4.3 (a
@@ -490,6 +490,25 @@ changed lines with the tests. All steps are in 0.60 (question 662).
   reports a difference of a false "applied". Docs: `doc/admin/gatekeepers.md` (new: the concept, the scope, the
   verdicts, the causes, a sequence diagram from the verdict to the blocklist), `doc/admin/webhooks.md`,
   `CHANGELOG.md`. Size: approximately 1,500 lines.
+  Done (2027-01-02). Deviations and small defaults: the signed body is in `sign.proto` (`GatekeeperVerdictBatch`,
+  `GatekeeperVerdict`, the purpose `gatekeeper-verdict`); the limits and the check of the form are in
+  `internal/machine` (the client uses them too, and `internal/admin` does not import `fsm`). The reason is necessary
+  only for `restrict`. An invalid entry (`invalid-state`, `invalid-reason`, `invalid-text`, `invalid-end`) and an
+  unknown device (also a server node) get a result and no row; a device two times in a batch refuses the whole batch.
+  The results: `applied`, `unchanged`, `recorded` (a paused gatekeeper), `last-owner`, `outside-scope`,
+  `carries-traffic`, `unknown-device`, `ended`. A `restrict` of an inactive device writes the cause at once. Step c
+  has a minimal `gatekeeperStep` in the hourly consent step: the end of a verdict (at the next step, not at the exact
+  time) and the retry of the `last-owner` entries; step d adds the rest. The state machine writes the audit lines
+  (the actor is the gatekeeper ID; the details have `kind` and the name of the gatekeeper), only when the state of
+  the device changes; the audit lines of a proposer get `"kind":"proposer"` in the details (no new actor). The last
+  owner rule follows the words of ADR-0105. The time window uses the time of the state (`hwm`); a refusal of the
+  time has the header `Magrathea-State-Time-Ms`. Before the gate, `GatekeeperService` answers `Unimplemented`. The
+  client is only in the full build (like `config`) and has two more commands: `show` and `chain -out`; `presence`
+  and `verify-proof` come with steps g and h. The identity oracle does not change (the causes were there in step b;
+  the parity hook covers command 71). A known limit: `SetVerdicts` reads the result of each entry from the row with
+  the time of the batch; a later batch of the same gatekeeper at the same moment can make it `unknown-device` (the
+  client check on another node shows it). No metrics (step e); no admin command that makes a gatekeeper (step f1):
+  `doc/admin/gatekeepers.md` says this.
 - [ ] **(d) The brake, the required mode, the exemption, the alerts.** §4.5 to §4.7: both limits, the held entries,
   `DecideGatekeeperHold`, the stop of the required mode; the gatekeeper step (the expiry with the alerts, the pause
   alert, the end of the verdicts, of the grace and of the exemptions, the rows outside the scope, the required mode
