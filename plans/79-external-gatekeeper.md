@@ -678,8 +678,38 @@ changed lines with the tests. All steps are in 0.60 (question 662).
     rotation or a revocation (the docs say so: the other system compares the key epoch with `ListScope`).
   - Not tested: the real polkit dialog, the proof on macOS, Windows and the BSDs at run time (only `go vet`), the VM
     test (step i).
-- [ ] **(i) The VM test, plan 39 and the status.** The VM test `gatekeeper` (§6); plan 39 (§9); `README.md`; the
+- [x] **(i) The VM test, plan 39 and the status.** The VM test `gatekeeper` (§6); plan 39 (§9); `README.md`; the
   review of all changed pages of `doc/` against the code. Size: approximately 700 lines.
+  **Done (2027-01-02).** All 9 criteria of §6 pass. Measured from the start of the verdict command (the target: less
+  than 60 s): the peer refuses a new connection after 2.8 to 8.0 s (three runs), and the last data of an open
+  connection comes after 0.1 to 5.1 s (two runs).
+  The faults of the product that the test found, each with its own fix and a test that failed before:
+  - An open connection did not stop: Nebula checked a conntrack entry again only after a change of the rules, not after
+    a new certificate of the peer. New connections were refused. The fix is the Nebula patch 0004
+    (`third_party/README.md`, ADR-0040). It also applies to each other change of the groups of a device. The report to
+    upstream waits for the review of the owner (as question 130).
+  - In a network without an accepted Raft entry for more than 10 minutes, each batch was refused, and a refused entry
+    did not move the time of the state. The expiry and the time window of a batch now use the later one of the time of
+    the state and the time of the entry. Stays: the brake, `since` and the join grace use the time of the state, which
+    can be old after a quiet time. The restrictions of the first batch then leave the count of one hour too early, so
+    one more batch of this size can pass; the limit of 72 hours still counts them. The header with the time of the
+    state has the old time too.
+  - The client did not compare the result `held` on another server node, so a false node could answer `held` without a
+    batch.
+
+  Deviations and notes:
+  - No option has a short time for the test. The mode `required` uses the minimum of the product (`-fresh 1h`,
+    `-grace 1d`), and the test moves the clocks of all hosts forward (2, 12 and 12 hours). The real hourly step runs.
+  - The 12 devices of criterion 4 join with a token of a profile and have no agent. Unmanaged devices are never in a
+    scope (§4.1), so they can not be used.
+  - Criteria 5 and 8 use a second device of the owner (`spare`). The exemption of the own device needs a second person
+    (§4.7): the admin alice approves it. The owner thus can not exempt the own device alone.
+  - The test has one server node. The comparison of the client on another node has only unit tests (`internal/admin`).
+    The server refuses a false signature before the state machine; the check of the state machine is a unit test
+    (`TestGatekeeperVerdictChecks`).
+  - After two changes of its groups in one minute, the agent renews up to two minutes later (`unsafeRetry` and the rest
+    of the long-poll). The other hosts refuse the old certificate at once, so only the way back is slower.
+  - Not tested: a real device management system, and the items of §6.
 
 Total: approximately 10,250 lines. The order is a, b, c, d, f1, e, f2, g, h, i; h can start after b, in parallel with
 c to g. The core (R-1 to R-8, R-11, R-12 and an admin can use it) is a to d and f1; e is necessary for R-10.
