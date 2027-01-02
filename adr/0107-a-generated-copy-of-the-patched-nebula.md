@@ -1,6 +1,6 @@
 # ADR-0107: A generated copy of the patched Nebula in the module, until upstream has the patches
 
-- Status: Proposed
+- Status: Accepted (the owner, 2027-01-02, question 679)
 - Date: 2027-01-02
 
 ## Context
@@ -32,11 +32,13 @@ Experiments of 2027-01-02 (plan 80 §2) showed:
    its first item. The other items of ADR-0040 stay: the patches are the source, each patch is small and has a test that
    fails without it, and we remove a patch when upstream has the fix.
 4. **Not a fork.** The copy is a build product of the patches. It gets no function of its own. A change goes into a
-   patch, and each patch goes to upstream or has a written reason. Plan 01 gets this exception to its non-goal.
+   patch, and each patch goes to upstream or has a written reason (question 680: 0002, 0003 and 0005 wait). Plan 01 gets
+   this exception to its non-goal.
 5. **A check proves the copy:** it runs the generator again and compares each file.
 6. **No Nebula type in a public package** (`pkg/`). Thus the way back to upstream changes no API.
 7. **Advisories stay visible.** A check scans the same code with the upstream import path and version. The SBOMs name
-   the upstream Nebula and its patches. An advisory of Nebula that affects the copy is an advisory of Magrathea.
+   the upstream Nebula and its patches. For an advisory of Nebula that affects the copy, Magrathea publishes its own
+   advisory (question 681).
 8. **The end.** When a release of Nebula makes all patches unnecessary, the next minor release of Magrathea imports
    upstream again and deletes the copy (plan 80 §8). A check builds the module with the upstream path, so that this way
    stays open.
@@ -57,6 +59,8 @@ Experiments of 2027-01-02 (plan 80 §2) showed:
 ## Consequences
 
 - A Go program gets the patched Nebula with a normal `go get`. A build without Nix needs no link and no download step.
+- The copy can stay for a long time. The reports of three patches wait until the maintainers of Nebula answer on
+  #2132 or #2174 (question 680), so its end has no date.
 - The repository gets approximately 190 files and 42,000 lines of generated code (1.3 MB). A change of a patch also
   changes the copy in the same commit.
 - A scanner of a user does not see Nebula in the module. Item 7 is the control, and the documentation says it. It needs

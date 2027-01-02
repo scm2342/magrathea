@@ -1,6 +1,6 @@
 # ADR-0040: Patches of Nebula in third_party
 
-- Status: Accepted
+- Status: Accepted (in part superseded by ADR-0107)
 - Date: 2026-11-27
 
 ## Context

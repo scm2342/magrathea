@@ -1,6 +1,6 @@
 # IDEA-0083: A Go package for an instance of a workload class
 
-- Status: Promoted to plan 80 (release 0.61: the owner, 2027-01-02) and ADR-0107 (Proposed)
+- Status: Promoted to plan 80 (release 0.61: the owner, 2027-01-02) and ADR-0107
 - Date: 2027-01-02
 - Related ADRs: ADR-0107 (makes it possible: the patched Nebula is in the module), ADR-0102 (makes it easier: the core
   `internal/embed` exists; decision 7 stays: only a listener), ADR-0040 (makes it more difficult: Go ignores a `replace`
@@ -9,7 +9,7 @@
 
 ## Idea
 
-A public package `pkg/embed`: a Go program becomes an instance of a workload class in its own process. It is the
+A public package `pkg/workload`: a Go program becomes an instance of a workload class in its own process. It is the
 listener part of the Go SDK of IDEA-0057. `Dial`, UDP and the cloud OIDC tokens stay there.
 
 - `Start(Config)`, and for the instance `Listen(port)`, `Wait`, `Status`, `Leave` and `Stop`.

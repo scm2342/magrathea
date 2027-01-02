@@ -1,7 +1,7 @@
 # 80. A Go package for an instance of a workload class
 
-Status: planned for release 0.61 (the owner, 2027-01-02). No implementation yet. The decision is ADR-0107 (Proposed);
-questions 679 to 682 are open.
+Status: planned for release 0.61 (the owner, 2027-01-02). No implementation yet. The decision is ADR-0107 (Accepted);
+questions 679 to 682 are decided (the owner, 2027-01-02; §10).
 Related: IDEA-0083 (promoted to this plan), ADR-0040 (the patches of Nebula), ADR-0102 and plan 73 (dark services),
 ADR-0104 and plan 77 (the identity of the caller of an instance), plan 78 (`magrathea workload run`), ADR-0004 (no cgo),
 plan 39 (A10, A12), plan 76 (the rules of the documentation), IDEA-0057 (`Dial` stays there).
@@ -13,7 +13,7 @@ Nebula.
 
 | In this plan | Not in this plan |
 |--------------|------------------|
-| the public package `pkg/embed` (the name: question 682): start, listen, the identity of the caller, status, leave | `Dial`, UDP and cloud OIDC tokens (IDEA-0057) |
+| the public package `pkg/workload` (question 682): start, listen, the identity of the caller, status, leave | `Dial`, UDP and cloud OIDC tokens (IDEA-0057) |
 | the generated copy of the patched Nebula in `internal/nebula`, for all binaries | changes of Nebula that are not in a patch |
 | Linux on amd64 and arm64, without cgo | other systems: the package compiles there, and `Start` gives an error |
 | advisories of Nebula stay visible (§5) | a change of the state machine, the wire formats, the server nodes or the feature gate |
@@ -85,13 +85,13 @@ A change of a patch or of the version: change the patch, run `gen-nebula`, and c
 ## 4. The package
 
 ```go
-inst, err := embed.Start(embed.Config{Join: join, StateDir: "/var/lib/app/keys"})
+inst, err := workload.Start(workload.Config{Join: join, StateDir: "/var/lib/app/keys"})
 l, err := inst.Listen(80) // a net.Listener
 srv := &http.Server{
 	Handler:           mux,
 	ReadHeaderTimeout: 10 * time.Second,
 	ConnContext: func(ctx context.Context, c net.Conn) context.Context {
-		return context.WithValue(ctx, callerKey{}, embed.Caller(c))
+		return context.WithValue(ctx, callerKey{}, workload.Caller(c))
 	},
 }
 err = srv.Serve(l)
@@ -108,7 +108,7 @@ err = srv.Serve(l)
 | `Instance.Leave(ctx)`, `Stop()` | remove the device and the keys; stop and keep the keys |
 
 - **The rule:** no type of Nebula, of `internal/` or of `gen/` is in the exported API. A Go test reads the exported
-  types, also the fields and the methods, and permits only the standard library, `pkg/embed` and `pkg/serviceid`.
+  types, also the fields and the methods, and permits only the standard library, `pkg/workload` and `pkg/serviceid`.
 - The version in the status report is a constant of the package. A test compares it with `VERSION`.
 - The C library and `magrathea workload run` continue to use `internal/embed`.
 - Before 1.0 the API can change, as `pkg/serviceid`.
@@ -126,13 +126,14 @@ way back compiles (§8). This part does not depend on ADR-0107: it repairs a def
 **Advisories must reach the users.**
 
 - An advisory of Nebula that affects the copy is a finding of Magrathea, with the release rules of the security rounds.
-- The owner publishes an advisory for `github.com/scm2342/magrathea` on GitHub and asks for an entry in the Go
-  vulnerability database, so that `govulncheck` of an application finds it (question 681).
+- The agent writes an advisory for `github.com/scm2342/magrathea` and the request for an entry in the Go vulnerability
+  database. The owner publishes the advisory on GitHub with the fixed release and sends the request (question 681). Then
+  `govulncheck` of an application finds it. Step g writes this duty into `release/README.md`.
 - The SBOMs of a release have the component `github.com/slackhq/nebula` with its version and the list of the patches.
 - The documentation says: a scanner does not see Nebula in the module; watch the releases and the advisories of
   Magrathea; `Status` and the server nodes show the version of each instance.
 
-**The threat model (plan 39):** A10 gets the copy with the check of §3. A12 gets "a Go program with `pkg/embed`". The
+**The threat model (plan 39):** A10 gets the copy with the check of §3. A12 gets "a Go program with `pkg/workload`". The
 trust model does not change: for the server nodes it is an instance of the library.
 
 ## 6. Tests
@@ -157,12 +158,12 @@ Not tested: arm64 at run time. The idle connection stays shorter than 12 minutes
 | Step | Content | Size |
 |------|---------|------|
 | a | The scan for advisories of Nebula (§5), with the test advisory; first on the current tree | Small |
-| b | After the acceptance of ADR-0107: the generator, the copy, its check | Medium |
-| c | The change of all imports; no `replace`; Nix, Android, notices, SBOM, lint; `third_party/README.md`, `AGENTS.md`, the exception in plan 01 | Medium: many files, little logic |
-| d | `pkg/embed` with its Go tests | Small |
+| b | The generator, the copy, its check | Medium |
+| c | The change of all imports; no `replace`; Nix, Android, notices, SBOM, lint; `third_party/README.md`, `AGENTS.md` | Medium: many files, little logic |
+| d | `pkg/workload` with its Go tests | Small |
 | e | The check `go-package-outside` | Small |
 | f | The VM test | Medium |
-| g | The user documentation, plan 39, `CHANGELOG.md`, README | Small |
+| g | The user documentation, plan 39, `CHANGELOG.md`, README; the duty of question 681 in `release/README.md` | Small |
 
 Steps b and c are one commit or directly after each other: no commit has two copies in one binary.
 
@@ -189,8 +190,12 @@ binary would have two copies.
 | 0005 conntrack-denied-lifetime | a pull request on top of #2132 and #2174 is in a release. It is security for a host with outbound rules: no replacement in our code is known, so this condition is necessary |
 
 If upstream fixes a flaw in another way, the tests of the patch decide (`nebula-patches-needed`). If upstream refuses
-0001, 0004 or 0005, the copy stays, and the owner decides again. Question 680 is about the reports of 0002, 0003 and
-0005.
+0001, 0004 or 0005, the copy stays, and the owner decides again.
+
+**The reports wait (question 680).** We send nothing for 0002, 0003 and 0005 until the maintainers answer on #2132 or
+#2174. Until then, no date for the end of the copy is possible, and it can stay for many releases. After the first
+answer, the agent writes the patches and the texts, and the owner decides which ones go to upstream. 0005 needs both
+pull requests; 0002 and 0003 need none. No step of release 0.61 depends on upstream.
 
 The steps:
 
@@ -215,13 +220,13 @@ one copy, with the higher version of the two requirements.
 | Nebula has an advisory, and a user does not see it | §5; question 681 |
 | A later Nebula registers a new global name, and two copies give a panic again | `go-package-outside` starts a program with both |
 | Somebody edits the copy | `nebula-copy-up-to-date`, also in `fast-checks` |
-| The patches never go upstream | question 680; the scan tree keeps the way back open |
+| The patches never go upstream, or late: the reports wait (question 680) | the copy stays correct without a limit of time (§3, §5); each upgrade of Nebula ports the patches, as today; the scan tree keeps the way back open |
 | The many changed imports conflict with other work | step c is early in the release and in one commit |
 | An old instance stays in an application | the version in the status report |
 
-## 10. Open questions
+## 10. Decisions (the owner, 2027-01-02)
 
-- 679: the acceptance of ADR-0107.
-- 680: the reports of the patches 0002, 0003 and 0005 to upstream.
-- 681: an advisory of Magrathea for an advisory of Nebula.
-- 682: the name of the package.
+- **Question 679:** ADR-0107 is accepted.
+- **Question 680:** the reports of 0002, 0003 and 0005 wait for an answer of the maintainers on #2132 or #2174 (§8).
+- **Question 681:** Magrathea publishes its own advisory when an advisory of Nebula affects the copy (§5).
+- **Question 682:** the package is `pkg/workload`. The name `embed` is also a package of the Go standard library.
