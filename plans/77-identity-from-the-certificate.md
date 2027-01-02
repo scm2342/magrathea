@@ -229,8 +229,8 @@ of the enrollment (the signatures on the token, its record in `identity_reductio
 the device its row of today, with its key: the certificate of the queue has the name of the enroller and the groups
 of the token, and it meets the row. The host number that left the lease records `host:<n>` of the lease, too.
 
-**The removal.** `recordReductions` deletes each reduction with `end_ms` before the time of the state. The builder compares no time: it uses
-each reduction in the state.
+**The removal.** `recordReductions` deletes each reduction with `end_ms` before the time of the state. The builder compares no
+time: it uses each reduction in the state.
 
 **The triggers.** Migration 94 adds column-scoped triggers. An `UPDATE` trigger is `AFTER UPDATE OF <columns>` with
 `WHEN OLD.<c> IS NOT NEW.<c>` for one of the columns. A trigger only inserts subject IDs into `identity_dirty`

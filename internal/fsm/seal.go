@@ -139,11 +139,12 @@ func StateTime(ctx context.Context, q querier) (int64, error) {
 	return stateTime(ctx, q, majority)
 }
 
-// boundedSealTime is the time of the seal of this entry when it is later than the time of the state, for an end that must
-// not be too early (S-692). In a quiet network the time of the state is old: a follower without devices seals only its
-// signature renewals (each 6 hours with the defaults, each 5 days with the longest validity), and a node that is off
-// or not a voter can seal nothing for a longer time. One node selects its seal, so the seal counts only up to sealAheadMs after a time that a majority gave: the
-// time of the state, or the hourly statement of the voters (the last consent step).
+// boundedSealTime is the time of the seal of this entry when it is later than the time of the state, for an end that
+// must not be too early (S-692). In a quiet network the time of the state is old: a follower without devices seals only
+// its signature renewals (each 6 hours with the defaults, each 5 days with the longest validity), and a node that is
+// off or not a voter can seal nothing for a longer time. One node selects its seal, so the seal counts only up to
+// sealAheadMs after a time that a majority gave: the time of the state, or the hourly statement of the voters (the last
+// consent step).
 func boundedSealTime(ctx context.Context, a *apply) (int64, error) {
 	t := identityTime(a)
 	var step int64

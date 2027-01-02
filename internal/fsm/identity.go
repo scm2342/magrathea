@@ -143,9 +143,9 @@ func lifetimesOn(ctx context.Context, q querier) (bool, error) {
 	return on, err
 }
 
-// loadIdentityBounds returns the bounds at the time t of the ends (boundedSealTime). A network marked net:<id> (a setting of the
-// bounds changed in this entry) gets its new bound; when the bound became smaller, the old bound stays as the latest
-// end of a certificate from a lost signature (a voter signed with the old settings until t).
+// loadIdentityBounds returns the bounds at the time t of the ends (boundedSealTime). A network marked net:<id> (a
+// setting of the bounds changed in this entry) gets its new bound; when the bound became smaller, the old bound stays
+// as the latest end of a certificate from a lost signature (a voter signed with the old settings until t).
 func loadIdentityBounds(ctx context.Context, a *apply, t int64) (identityBounds, error) {
 	var b identityBounds
 	lifetimes, err := lifetimesOn(ctx, a.tx)
