@@ -1,10 +1,11 @@
 package agent
 
-// The proof of the device ID (release 0.60, plan 79 §4.11, ADR-0105 item 11): the agent signs, with the signing key of
-// the device, a statement for another system (the audience) and adds the statements of the voters on its key. The
+// The proof of the device ID (release 0.60, plan 79 §4.11, ADR-0105 item 11): the agent signs, with the signing key
+// of the device, a statement for another system (the audience) and adds the statements of the voters on its key. The
 // user consents one time for each audience (the polkit action prove, as the action grant); the agent records the
-// audience in its state. A user who did not join the host needs prove-other for each proof. The agent signs the purpose device-proof only here: never for the call Sign of the socket
-// and never for a server node. Linux, macOS, Windows and BSD; not Android (the Go core has no socket).
+// audience in its state. A user who did not join the host needs prove-other for each proof. The agent signs the
+// purpose device-proof only here: never for the call Sign of the socket and never for a server node. Linux, macOS,
+// Windows and BSD; not Android (the Go core has no socket).
 
 import (
 	"context"

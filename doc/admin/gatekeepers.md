@@ -415,8 +415,10 @@ sequenceDiagram
   entitlements. A statement has the network ID, the device ID, the public key, the key epoch, the voter and an end.
   A voter signs again at a new key epoch and before the end. Without a gatekeeper, no voter signs a key.
 - The agent gives a proof only for an active device, with the statements of a majority of the voters of the current
-  manifest. The first proof for an audience needs the consent of the user. Another user of the device needs the
-  password of an admin for each proof ([Daily use](../user/daily-use.md#the-proof-of-the-device-id)).
+  manifest. The first proof for an audience needs the consent of the user who joined the device, or of root.
+  Another user of the device needs the password of an admin for the consent and for each proof
+  ([Daily use](../user/daily-use.md#the-proof-of-the-device-id)). Not tested: the proof on macOS, Windows, OpenBSD and
+  FreeBSD, and the dialog of polkit on a graphical desktop.
 - The proof `MGD1:…` is the base64url text (without padding) of the protobuf `DeviceProof`
   (`proto/magrathea/sign/v1/sign.proto`). It has two parts:
   - the body `DeviceProofBody`: the network ID, the device ID, the key epoch, the audience, the data, the nonce and
