@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -70,6 +71,16 @@ func applySignEntitlements(ctx context.Context, a *apply) error {
 	if err != nil {
 		return err
 	}
+	// S-691: with the gate, the time of a signature has an upper bound, and a stored signature that is ahead of this
+	// entry (the clock of the leader was ahead: no other node checks its seal) does not block the new one.
+	fixes, err := gateOpen(ctx, a, FeatureFixes060)
+	if err != nil {
+		return err
+	}
+	ahead := int64(math.MaxInt64)
+	if fixes {
+		ahead = a.env.GetSubmittedMs() + timeToleranceMs
+	}
 	var bounds identityBounds
 	for i, s := range p.GetEntitlements() {
 		e := &raftv1.Entitlement{}
@@ -84,6 +95,11 @@ func applySignEntitlements(ctx context.Context, a *apply) error {
 		}
 		if err := a.fresh(e.GetTimeMs()); err != nil {
 			return err
+		}
+		if fixes {
+			if err := a.notAhead(e.GetTimeMs()); err != nil {
+				return err
+			}
 		}
 		want, err := statemodel.Entitlement(ctx, a.tx, e.GetSubjectId())
 		if err != nil {
@@ -100,15 +116,16 @@ func applySignEntitlements(ctx context.Context, a *apply) error {
 			return reject("entitlement %d of %s: the end %d (at most %s after its time)", i, e.GetSubjectId(), end, most)
 		}
 		if identity {
-			if err := reduceOverwritten(ctx, a, &bounds, want, e); err != nil {
+			if err := reduceOverwritten(ctx, a, &bounds, want, e, ahead); err != nil {
 				return err
 			}
 		}
 		// The newest signature of each voter stays.
 		if _, err := a.tx.ExecContext(ctx, `INSERT INTO entitlement_signatures (subject_id, node_id, time_ms, valid_until_ms,
 			signed) VALUES (?, ?, ?, ?, ?) ON CONFLICT (subject_id, node_id) DO UPDATE SET time_ms = excluded.time_ms,
-			valid_until_ms = excluded.valid_until_ms, signed = excluded.signed WHERE excluded.time_ms > time_ms`,
-			e.GetSubjectId(), e.GetVoterId(), e.GetTimeMs(), e.GetValidUntilMs(), mustMarshal(s)); err != nil {
+			valid_until_ms = excluded.valid_until_ms, signed = excluded.signed
+			WHERE excluded.time_ms > time_ms OR time_ms > ?`, e.GetSubjectId(), e.GetVoterId(), e.GetTimeMs(),
+			e.GetValidUntilMs(), mustMarshal(s), ahead); err != nil {
 			return err
 		}
 	}
@@ -153,12 +170,14 @@ func applyDeviceKeys(ctx context.Context, a *apply, networkID string, vote sign.
 		if !statemodel.SameDeviceKey(want, st) {
 			continue // not the state now: no row
 		}
-		// The newest statement of each voter stays; a statement of the current key epoch replaces one of an older epoch.
+		// The newest statement of each voter stays; a statement of the current key epoch replaces one of an older epoch,
+		// and one with a time ahead of this entry (S-691).
 		if _, err := a.tx.ExecContext(ctx, `INSERT INTO device_key_signatures (device_id, voter_id, key_epoch, time_ms,
 			valid_until_ms, signed) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (device_id, voter_id) DO UPDATE SET
 			key_epoch = excluded.key_epoch, time_ms = excluded.time_ms, valid_until_ms = excluded.valid_until_ms,
-			signed = excluded.signed WHERE excluded.time_ms > time_ms OR excluded.key_epoch != key_epoch`, st.GetDeviceId(), st.GetVoterId(), st.GetKeyEpoch(),
-			st.GetTimeMs(), st.GetValidUntilMs(), mustMarshal(s)); err != nil {
+			signed = excluded.signed WHERE excluded.time_ms > time_ms OR excluded.key_epoch != key_epoch OR time_ms > ?`,
+			st.GetDeviceId(), st.GetVoterId(), st.GetKeyEpoch(), st.GetTimeMs(), st.GetValidUntilMs(), mustMarshal(s),
+			a.env.GetSubmittedMs()+timeToleranceMs); err != nil {
 			return err
 		}
 	}

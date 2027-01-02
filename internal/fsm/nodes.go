@@ -588,7 +588,11 @@ func (c *changeSet) removeNode(ctx context.Context, o *raftv1.RemoveNode) error 
 			return err
 		}
 	}
-	return nil
+	// S-691: no voter of a later manifest is this node, so its signatures on the entitlements never count again.
+	if on, err := gateOpen(ctx, c.apply, FeatureFixes060); err != nil || !on {
+		return err
+	}
+	return c.exec(ctx, `DELETE FROM entitlement_signatures WHERE node_id = ?`, o.GetNodeId())
 }
 
 // applyShareCredentialKey stores the credential key of the network for a credential node, sealed to its share key

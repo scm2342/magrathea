@@ -301,8 +301,9 @@ const FeatureFixes058 = "check/fixes-0.58"
 // also revokes the class token that enrolled it (S-654). A node of an older release would keep the token open.
 const featureFixes059 = "check/fixes-0.59"
 
-// FeatureFixes060 is the gate of release 0.60: the webhook event alert.identity_limit (ADR-0104 item 9). A node of
-// an older release refuses the kind in SetWebhook and in RECORD_ALERT, so the leader records it only after the gate.
+// FeatureFixes060 is the gate of release 0.60: the webhook event alert.identity_limit (ADR-0104 item 9), and the upper
+// bound of the time of an entitlement signature (S-691). A node of an older release refuses the kind in SetWebhook and
+// in RECORD_ALERT, so the leader records it only after the gate; and it accepts a signature with a time ahead.
 const FeatureFixes060 = "check/fixes-0.60"
 
 // featureAdminSession (release 0.53, plan 65 §5, §6): the text of the debug grant of the generator version 3 (it names
@@ -353,6 +354,15 @@ func fixes030(ctx context.Context, a *apply) (bool, error) { return gateOpen(ctx
 func enabledFixes030(ctx context.Context, a *apply) error {
 	_, err := a.tx.ExecContext(ctx, `UPDATE devices SET confirmed_ms = max(confirmed_ms, state_since_ms)
 		WHERE state IN ('active', 'pending', 'quarantined')`)
+	return err
+}
+
+// enabledFixes060 runs once when the gate of release 0.60 switches on (S-691): the stored entitlement signatures with a
+// time ahead of the time of the state go; their voters sign again in the next round. Their reductions are recorded
+// already: each change of a subject compares all its stored signatures, and the start of the gate services/identity-cert
+// has the bound of each lost signature.
+func enabledFixes060(ctx context.Context, a *apply) error {
+	_, err := a.tx.ExecContext(ctx, `DELETE FROM entitlement_signatures WHERE time_ms > ?`, identityTime(a)+timeToleranceMs)
 	return err
 }
 
@@ -430,6 +440,8 @@ func featureLack(ctx context.Context, a *apply, f string) ([]string, error) {
 	switch f {
 	case featureFixes030:
 		return nil, enabledFixes030(ctx, a)
+	case FeatureFixes060:
+		return nil, enabledFixes060(ctx, a)
 	case featureIdentityCert: // plan 77 §4.2: the start at the gate (also in recordEnabled)
 		return nil, startIdentityCert(ctx, a, false)
 	}
@@ -485,6 +497,10 @@ func recordEnabled(ctx context.Context, a *apply) error {
 			}
 		} else if n == 1 && f == featureFixes030 {
 			if err := enabledFixes030(ctx, a); err != nil {
+				return err
+			}
+		} else if n == 1 && f == FeatureFixes060 {
+			if err := enabledFixes060(ctx, a); err != nil {
 				return err
 			}
 		} else if n == 1 && f == featurePrivacy2 {

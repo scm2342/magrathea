@@ -119,7 +119,7 @@ func TestIdentityGateStartNewNetwork(t *testing.T) {
 }
 
 // TestIdentityGateStart (plan 77 §4.2, §4.5): before the gate nothing is recorded; the enable writes the shadow of each
-// subject and the end of the warm-up: B = max(the largest stored end, T + V) + L + the tolerances, V = EntitlementLimit
+// subject and the end of the warm-up: B = T + V + L + the tolerances, V = EntitlementLimit
 // (the state can not show that no setting became smaller).
 func TestIdentityGateStart(t *testing.T) {
 	n := newAdminNet(t)
@@ -147,10 +147,10 @@ func TestIdentityGateStart(t *testing.T) {
 }
 
 // TestIdentityGateStartFeatureLack (plan 77 §4.2): the gate also opens in featureLack (a node without the feature goes
-// away, no report follows), and a stored signature with a later end makes the warm-up longer (§4.5).
+// away, no report follows), and a stored signature with a time ahead does not make the warm-up longer (§4.5, S-691).
 func TestIdentityGateStartFeatureLack(t *testing.T) {
 	n := newAdminNet(t)
-	n.oldNode(featureIdentityCert)
+	n.oldNode(featureIdentityCert, FeatureFixes060)
 	if on := identityGateOn(n.db); on {
 		t.Fatal("the gate is open with an old node")
 	}
@@ -163,6 +163,7 @@ func TestIdentityGateStartFeatureLack(t *testing.T) {
 	e.ValidUntilMs = e.TimeMs + 3600_000
 	mustApply(t, n.apply(n.entitlements(n.f.node, e)))
 	n.exec(`UPDATE nodes SET state = 'removed' WHERE id = 'nod_old01'`)
+	at := n.stateTime()
 	mustApply(t, n.apply(n.cs(ops(n.group("any-change")))))
 	if !identityGateOn(n.db) {
 		t.Fatal("the gate did not open in featureLack")
@@ -171,8 +172,8 @@ func TestIdentityGateStartFeatureLack(t *testing.T) {
 		t.Errorf("the shadow after the gate: %d rows", c)
 	}
 	life := pki.OperationalLifetime(pki.DefaultOutageBudget).Milliseconds()
-	if want := e.ValidUntilMs + life + clockToleranceMs + timeToleranceMs; n.warmUpEnd() != want {
-		t.Errorf("the end of the warm-up %d, want %d (the stored end)", n.warmUpEnd(), want)
+	if want := at + timeToleranceMs + entitlementLimitMs + life + clockToleranceMs + timeToleranceMs; n.warmUpEnd() != want {
+		t.Errorf("the end of the warm-up %d, want %d (not the stored end)", n.warmUpEnd(), want)
 	}
 }
 
@@ -316,14 +317,12 @@ func TestIdentityTokenAndLease(t *testing.T) {
 	mustApply(t, n.apply(n.cs(ops(kiosks, prf, tok))))
 	var dev string
 	mustApply(t, n.apply(n.enroll("kiosk token", "kiosk-1", func(p *raftv1.EnrollDevice) { dev = p.DeviceId })))
-	// A signature of the token with a voter clock ahead: the queued device keeps its row until its end.
-	e, err := statemodel.Entitlement(ctx, n.db, tok.Id)
-	if err != nil || e == nil {
-		t.Fatalf("the token entitlement: %v %v", e, err)
-	}
-	e.VoterId, e.TimeMs = n.nodeID(), n.now+5*24*3600_000
-	e.ValidUntilMs = e.TimeMs + 3600_000
+	// A signature of the token with a longer end (stored before the gate of S-691): the queued device keeps its row
+	// until its end.
+	e := n.signature(tok.Id, n.now)
 	mustApply(t, n.apply(n.entitlements(n.f.node, e)))
+	e.ValidUntilMs = n.now + 5*24*3600_000
+	n.exec(`UPDATE entitlement_signatures SET valid_until_ms = ? WHERE subject_id = ?`, e.ValidUntilMs, tok.Id)
 
 	at := n.stateTime()
 	p := proto.Clone(prf).(*raftv1.PutProfile)
@@ -449,10 +448,10 @@ func TestIdentityEnds(t *testing.T) {
 func TestIdentityOverwrittenSignature(t *testing.T) {
 	n := newIdentityNet(t)
 	dev := n.bob.device
-	old, _ := statemodel.Entitlement(ctx, n.db, dev)
-	old.VoterId, old.TimeMs = n.nodeID(), n.stateTime()+2*3600_000 // a voter with its clock ahead
-	old.ValidUntilMs = old.TimeMs + 3600_000
+	old := n.signature(dev, n.now)
 	mustApply(t, n.apply(n.entitlements(n.f.node, old)))
+	old.ValidUntilMs = n.now + 5*24*3600_000 // the end is longer than each signature that the state does not have
+	n.exec(`UPDATE entitlement_signatures SET valid_until_ms = ? WHERE subject_id = ?`, old.ValidUntilMs, dev)
 	at := n.stateTime()
 	mustApply(t, n.apply(n.cs(ops(&raftv1.SetDeviceGroups{DeviceId: dev}))))
 	want := old.ValidUntilMs + old.GetMaxLifetimeMs() + clockToleranceMs + timeToleranceMs
@@ -461,7 +460,7 @@ func TestIdentityOverwrittenSignature(t *testing.T) {
 	}
 	n.exec(`DELETE FROM identity_reductions`) // the compare at the overwrite alone
 	cur, _ := statemodel.Entitlement(ctx, n.db, dev)
-	cur.VoterId, cur.TimeMs = n.nodeID(), old.TimeMs+1000
+	cur.VoterId, cur.TimeMs = n.nodeID(), n.now+1000
 	cur.ValidUntilMs = cur.TimeMs + 3600_000
 	mustApply(t, n.apply(n.entitlements(n.f.node, cur)))
 	if end := n.reductions(dev)["ops"]; end < want {

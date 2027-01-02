@@ -79,6 +79,14 @@ func (b identityBounds) lost(t int64, unmanaged bool) int64 {
 	return max(end, b.lostDevice)
 }
 
+// storedUntil is the end of a stored signature for the ends of the reductions at the time of the state t (S-691): a
+// voter with a clock that is ahead (or a false one) can store an end years ahead; before the gate check/fixes-0.60 the
+// state machine accepts each time, and after it the time is compared with the seal of the entry only. No honest
+// signature is valid for longer than EntitlementLimit.
+func storedUntil(t, validUntil int64) int64 {
+	return min(validUntil, t+timeToleranceMs+entitlementLimitMs)
+}
+
 // longest is the end of a reduction of a subject whose fields can not be computed: EntitlementLimit as the validity
 // and the largest lifetime of the network.
 func (b identityBounds) longest(t int64) int64 {
@@ -221,11 +229,6 @@ func startIdentityCert(ctx context.Context, a *apply, restore bool) error {
 	if err != nil {
 		return err
 	}
-	var stored int64
-	if err := a.tx.QueryRowContext(ctx, `SELECT coalesce(max(valid_until_ms), 0) FROM entitlement_signatures`).
-		Scan(&stored); err != nil {
-		return err
-	}
 	nets, err := column(ctx, a.tx, `SELECT id FROM networks ORDER BY id`)
 	if err != nil {
 		return err
@@ -248,8 +251,9 @@ func startIdentityCert(ctx context.Context, a *apply, restore bool) error {
 				return err
 			}
 		}
-		// B = max(the largest stored end − T, V) + L + the tolerances (plan 77 §4.5), L of a device with an agent.
-		from := max(stored, t+timeToleranceMs+entitlementLimitMs) + life + clockToleranceMs + timeToleranceMs
+		// B = V + L + the tolerances (plan 77 §4.5), L of a device with an agent. V is the longest validity of a
+		// signature, so the stored ends are not in B (storedUntil, S-691).
+		from := t + timeToleranceMs + entitlementLimitMs + life + clockToleranceMs + timeToleranceMs
 		if _, err := a.tx.ExecContext(ctx, `UPDATE networks SET identity_cert_from_ms = max(coalesce(identity_cert_from_ms, 0), ?)
 			WHERE id = ?`, from, id); err != nil {
 			return err
@@ -565,7 +569,7 @@ func (b identityBounds) signatureEnd(t int64, o *raftv1.Entitlement, validUntil 
 	case life <= 0:
 		life = entitlementLimitMs
 	}
-	return max(validUntil+life+clockToleranceMs+timeToleranceMs, b.lost(t, life > b.life))
+	return max(storedUntil(t, validUntil)+life+clockToleranceMs+timeToleranceMs, b.lost(t, life > b.life))
 }
 
 // recordReductions compares the old entitlements of each subject that this entry changed with its current fields,
@@ -695,7 +699,7 @@ func compareDirty(ctx context.Context, a *apply, w *reductionWriter, b identityB
 		longest := func() {
 			end := b.longest(t)
 			for _, s := range sigs[id] {
-				end = max(end, s.until+max(b.life, b.unmanagedLife, entitlementLimitMs)+clockToleranceMs+timeToleranceMs)
+				end = max(end, storedUntil(t, s.until)+max(b.life, b.unmanagedLife, entitlementLimitMs)+clockToleranceMs+timeToleranceMs)
 			}
 			add("", end)
 		}
@@ -799,8 +803,9 @@ func queuedEnd(ctx context.Context, a *apply, b identityBounds, t int64, token s
 }
 
 // reduceOverwritten compares the stored signature of the voter that the new signature e replaces with the current
-// content (applySignEntitlements, before the upsert): the state loses the old signature now.
-func reduceOverwritten(ctx context.Context, a *apply, b *identityBounds, current, e *raftv1.Entitlement) error {
+// content (applySignEntitlements, before the upsert): the state loses the old signature now. ahead: a stored signature
+// with a later time is replaced too (S-691).
+func reduceOverwritten(ctx context.Context, a *apply, b *identityBounds, current, e *raftv1.Entitlement, ahead int64) error {
 	if !statemodel.IdentitySubject(e.GetSubjectId()) {
 		return nil
 	}
@@ -808,7 +813,7 @@ func reduceOverwritten(ctx context.Context, a *apply, b *identityBounds, current
 	var raw []byte
 	err := a.tx.QueryRowContext(ctx, `SELECT time_ms, valid_until_ms, signed FROM entitlement_signatures
 		WHERE subject_id = ? AND node_id = ?`, e.GetSubjectId(), e.GetVoterId()).Scan(&at, &until, &raw)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && at >= e.GetTimeMs()) {
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && at >= e.GetTimeMs() && at <= ahead) {
 		return nil // nothing is overwritten
 	}
 	if err != nil {
@@ -827,7 +832,7 @@ func reduceOverwritten(ctx context.Context, a *apply, b *identityBounds, current
 	defer w.close()
 	o, err := decodeEntitlement(raw)
 	if err != nil {
-		return w.record(ctx, e.GetSubjectId(), "", max(b.longest(t), until+max(b.life, b.unmanagedLife,
+		return w.record(ctx, e.GetSubjectId(), "", max(b.longest(t), storedUntil(t, until)+max(b.life, b.unmanagedLife,
 			entitlementLimitMs)+clockToleranceMs+timeToleranceMs))
 	}
 	for _, g := range statemodel.IdentityReductions(statemodel.IdentityFieldsOf(o), statemodel.IdentityFieldsOf(current),

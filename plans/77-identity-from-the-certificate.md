@@ -213,6 +213,12 @@ end = max(the largest `valid_until_ms` of the stored signatures on O, T + `timeT
 The second term covers a signature on O that never reached the table (a refused batch) or that a voter overwrote. For
 the shadow compare, the lifetime is `identity_shadow.lifetime_ms`. The state machine never makes an end shorter.
 
+**A time ahead (S-691).** A stored `valid_until_ms` counts at most as T + `timeToleranceMs` + `EntitlementLimit`: a
+voter with a clock that is ahead, or a false one, can not make an end or the warm-up years long. After the gate
+`check/fixes-0.60`, the state machine refuses a signature with a time of more than the tolerance after the seal of its
+entry. The opening of this gate deletes the stored signatures with a time ahead of T, and the removal of a node
+deletes its signatures. The new code has the bound itself, so the order of the two gates is not important.
+
 **The queued devices (question 660).** `applyEnrollDevice` of a device of the local queue of a node (its host number
 was in the lease of the signer) records a reduction of the whole new device. Its end is the end above for the token
 of the enrollment (the signatures on the token, its record in `identity_reductions`, its lifetime). The builder gives
@@ -329,7 +335,7 @@ one enrollment.
 ### 4.5 The warm-up and the restore (question 654)
 
 - `startIdentityCert` (§4.2) sets `identity_cert_from_ms` = T + B, with
-  B = max(the largest stored `valid_until_ms` − T, V) + L + `pki.ClockTolerance` + `timeToleranceMs`:
+  B = `timeToleranceMs` + V + L + `pki.ClockTolerance` + `timeToleranceMs`:
   - V is the largest `SignedValidity` of the current settings when the state shows that no setting of the validity
     (`max_replica_staleness_ms` of the network, `outage_budget_ms` of a profile) became smaller in the
     `EntitlementLimit` before T. Step b examines whether `audit_events` show each such change for that time. When the
@@ -426,8 +432,8 @@ The sizes are estimates of the new and changed lines with the tests.
     not rejected;
   - the gate: two nodes that migrate at different indexes have the same state hash before and after the gate;
     `startIdentityCert` at the enable and at `recordEnabled`;
-  - the warm-up: B with the largest stored signature, with V from the settings and with `EntitlementLimit`; a
-    restore and a `RecoverCluster` start a new warm-up;
+  - the warm-up: B with a stored signature with a time ahead (no change, S-691), with V from the settings and with
+    `EntitlementLimit`; a restore and a `RecoverCluster` start a new warm-up;
   - the oracle of the set queries: for random states, the fields of the set queries = the projection of
     `statemodel.Entitlement` for each subject;
   - the parity test (§6); the same state on a node that replays the log and on a node from a snapshot

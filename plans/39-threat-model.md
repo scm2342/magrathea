@@ -184,6 +184,9 @@ of plan 30, or the limits of the documentation).
     signature that only the Raft log has, A3) meets the row of its subject until the old entitlement and its
     certificates can not exist any more. The tests `TestIdentityOracle` and `FuzzIdentityOracle` compare the two
     models for each certificate. One node can not leave out a row.
+  - The time of a signature on an entitlement is at most 10 minutes after the seal of its entry, and a stored signature
+    counts at most for 30 days from the time of the state (S-691): one voter with a false clock can not make a row or
+    the warm-up endless. Before, one signature with a time years ahead did.
   - A certificate of the local queue of a node gets no identity (`no_cert_hosts`); after the commit it meets the row
     with the key (question 660).
   - A mass change uses an identity epoch in the certificate, not a time. A false leader can start an epoch only under
