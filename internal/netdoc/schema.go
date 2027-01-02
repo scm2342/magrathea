@@ -270,6 +270,9 @@ type K8sNamespace struct {
 	Wildcards  []string `yaml:"wildcards,omitempty"` // the parents of the wildcard names (the gate dns/wildcard)
 	// Identity: the Services (names or patterns) whose backends get the identity of the caller (the gate k8s/identity).
 	Identity []string `yaml:"identity,omitempty"`
+	// IdentityStrict: the Services (names or patterns) that get the identity only from the table of the callers (needs
+	// identity; the gate services/identity-cert).
+	IdentityStrict []string `yaml:"identityStrict,omitempty"`
 }
 
 // UsesNames reports whether the cluster has a key of the Kubernetes names in the canonical form: the document needs
@@ -286,14 +289,47 @@ func (k K8sCluster) UsesNames() bool {
 	return false
 }
 
+// UsesIdentityStrict reports whether the document has the key identityStrict (a service, an offer, a workload class
+// or a namespace entry): the document needs the gate services/identity-cert (an older node does not know the key).
+func (d *Document) UsesIdentityStrict() bool {
+	for _, k := range d.K8sClusters {
+		for _, ns := range k.Namespaces {
+			if len(ns.IdentityStrict) > 0 {
+				return true
+			}
+		}
+	}
+	for _, w := range d.Workloads {
+		if w.IdentityStrict {
+			return true
+		}
+	}
+	if d.Services == nil {
+		return false
+	}
+	for _, s := range d.Services.Services {
+		if s.IdentityStrict {
+			return true
+		}
+	}
+	for _, o := range d.Services.Offers {
+		if o.IdentityStrict {
+			return true
+		}
+	}
+	return false
+}
+
 // WorkloadClass is a workload class of dark services (PutWorkloadClass, plan 73 §12): the profile by name, and the
 // cluster of the Kubernetes binding by name. The defaults are left out.
 type WorkloadClass struct {
-	Profile       string       `yaml:"profile"` // it does not change
-	MaxInstances  uint32       `yaml:"maxInstances,omitempty"`
-	TokenLifetime Duration     `yaml:"tokenLifetime,omitempty"`
-	Identity      bool         `yaml:"identity,omitempty"`
-	Kubernetes    *WorkloadK8s `yaml:"kubernetes,omitempty"`
+	Profile       string   `yaml:"profile"` // it does not change
+	MaxInstances  uint32   `yaml:"maxInstances,omitempty"`
+	TokenLifetime Duration `yaml:"tokenLifetime,omitempty"`
+	Identity      bool     `yaml:"identity,omitempty"`
+	// IdentityStrict: the instances get the identity only from the table of the callers (needs identity).
+	IdentityStrict bool         `yaml:"identityStrict,omitempty"`
+	Kubernetes     *WorkloadK8s `yaml:"kubernetes,omitempty"`
 }
 
 // WorkloadK8s is the binding of a class to a Kubernetes ServiceAccount (all fields are necessary).
@@ -380,6 +416,9 @@ type Service struct {
 	ZoneNames []string `yaml:"zoneNames,omitempty"`
 	// Identity: the backends get the identity of the caller (a backend unix:<path> or signed:<address> of the host).
 	Identity bool `yaml:"identity,omitempty"`
+	// IdentityStrict: the identity only from the table of the callers, also where the host can read it from the
+	// certificate of the caller (needs identity).
+	IdentityStrict bool `yaml:"identityStrict,omitempty"`
 }
 
 // ServiceOffer is the offer of a profile or a group (exactly one of them): the right of its devices to publish
@@ -396,6 +435,9 @@ type ServiceOffer struct {
 	// Identity: the backends of the services get the identity of the caller; the host learns the logins and devices
 	// of each source that the policy admits to the groups (also after a later change of the policy).
 	Identity bool `yaml:"identity,omitempty"`
+	// IdentityStrict: the services of the offer get the identity only from the table of the callers (needs identity
+	// or own).
+	IdentityStrict bool `yaml:"identityStrict,omitempty"`
 }
 
 // The defaults of the services type: the canonical form leaves them out.

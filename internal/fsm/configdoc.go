@@ -162,6 +162,14 @@ func useDocument(ctx context.Context, a *apply, in *csInput, raw []byte) error {
 				"release 0.51 on all server nodes")
 		}
 	}
+	// Plan 77 step f: the key identityStrict needs the gate services/identity-cert (a node of release 0.59 refuses it).
+	if doc.UsesIdentityStrict() {
+		if open, err := gateOpen(ctx, a, featureIdentityCert); err != nil {
+			return err
+		} else if !open {
+			return reject("the key identityStrict needs release 0.60 on all server nodes")
+		}
+	}
 	// Plan 70 §10a: the option maxDevicesPerUser needs the gate of the limit (a node of release 0.56 refuses it).
 	if doc.Options != nil && doc.Options.MaxDevicesPerUser != nil {
 		if open, err := gateOpen(ctx, a, featureDeviceLimit); err != nil {

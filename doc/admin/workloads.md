@@ -246,6 +246,8 @@ workloadClasses:
     kubernetes: {cluster: prod, namespace: billing, serviceAccount: api, serviceAccountUid: 6f1c2d34-1b2a-4c5d-9e8f-0a1b2c3d4e5f}
 ```
 
+- `identityStrict: true` is the option `identity: strict` of the class (refer to
+  [identity: strict](service-identity-modes.md#identity-strict)). A class without the key is not strict.
 - The tokens and the state (`active` or `suspended`) are not in the document: make and revoke tokens, and suspend
   and resume a class, with the commands above.
 - A class that is not in `workloadClasses` is removed (a deletion): its instances are revoked.
@@ -269,5 +271,6 @@ Magrathea refuses a change that breaks one of these rules.
 
 ## Networks with older server nodes
 
-- A document with `workloadClasses` needs release 0.58 or later on all server nodes.
+- A document with `workloadClasses` needs release 0.58 or later on all server nodes. A document with the key
+  `identityStrict` needs the feature gate `services/identity-cert`.
 - The revocation of the class token with an instance needs all server nodes with release 0.59.

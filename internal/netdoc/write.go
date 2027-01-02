@@ -242,7 +242,8 @@ func canonical(d *Document) *Document {
 					kind = ""
 				}
 				ns[name] = K8sNamespace{Groups: set(x.Groups), ShortNames: set(x.ShortNames), Kind: kind,
-					ZoneNames: set(x.ZoneNames), Wildcards: set(x.Wildcards), Identity: set(x.Identity)}
+					ZoneNames: set(x.ZoneNames), Wildcards: set(x.Wildcards), Identity: set(x.Identity),
+					IdentityStrict: set(x.IdentityStrict)}
 			}
 			k.Namespaces = ns
 			c.K8sClusters[n] = k
@@ -319,7 +320,7 @@ func canonicalServices(s *Services, sorted func([]string) []string) *Services {
 		ports := slices.Clone(x.Ports)
 		slices.Sort(ports)
 		out.Services[n] = Service{Hosts: hosts, Ports: ports, Groups: set(x.Groups), ZoneNames: set(x.ZoneNames),
-			Identity: x.Identity}
+			Identity: x.Identity, IdentityStrict: x.IdentityStrict}
 	}
 	for _, o := range s.Offers {
 		o.Groups, o.ZoneNames = set(o.Groups), set(o.ZoneNames)

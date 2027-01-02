@@ -136,6 +136,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
   epoch: the identity waits until the rows end. The issue log accepts a missing or lower epoch, and records a higher
   one as an anomaly. Fix: on the path of the certificate, the rule of the group of an epoch entry admitted a
   certificate without the epoch (the caller got its device and login).
+- The option `identity: strict` in the network document (plan 77 step f): the key `identityStrict` of a service, an
+  offer, a workload class and a namespace entry of a cluster, in the export, the plan and the proposal. A document
+  with the key needs the gate `services/identity-cert`. Fix: the plan of a document that changed a strict object
+  wrote it without the option, and thus turned `identity: strict` off.
 - The review names a user as the policy does: `user:alice gets tcp/22 on 3 hosts` (it showed the group of the
   certificate, `group:u:alice`). The effects hash does not change.
 

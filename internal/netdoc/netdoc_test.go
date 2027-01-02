@@ -74,7 +74,7 @@ k8sClusters:
     maxServices: 20
     zoneNames: [wiki, git]
     namespaces:
-      tools: {groups: [servers], shortNames: [gitlab*]}
+      tools: {groups: [servers], shortNames: [gitlab*], identity: [gitlab*], identityStrict: [gitlab-db, gitlab]}
       "*": {}
 wireguard:
   ranges: {ipv4: 10.99.0.0/16}
@@ -87,7 +87,8 @@ wireguard:
 services:
   gate: profiles
   services:
-    gitlab: {hosts: [web2, web1], ports: [443, 22], groups: [servers], zoneNames: [git]}
+    gitlab: {hosts: [web2, web1], ports: [443, 22], groups: [servers], zoneNames: [git], identity: true,
+      identityStrict: true}
   offers:
     - {profile: server, groups: [servers], max: 3, approval: admin, zoneNames: ["web*", api]}
     - {group: home, own: true, max: 2, lifetime: 480m, approval: none}
@@ -110,6 +111,7 @@ func TestParseWriteRoundTrip(t *testing.T) {
 		"policy: |\n  allow group:admins", "  - name: ci\n",
 		// A cluster: the defaults left out, the lists sorted, the namespace * quoted.
 		"    maxServices: 20\n    zoneNames:\n      - git\n      - wiki\n    namespaces:\n      '*': {}\n      tools:\n",
+		"        identity:\n          - gitlab*\n        identityStrict:\n          - gitlab\n          - gitlab-db\n",
 		// WireGuard: the defaults (peersPerUser 3, approval admin) left out.
 		"wireguard:\n  ranges:\n    ipv4: 10.99.0.0/16\n  maxLifetime: 30d\n  bridges:\n    home:\n      device: gw2\n" +
 			"      endpoint: vpn.example.org:51820\n  offers:\n    - group: home\n      bridges:\n        - home\n" +
@@ -118,7 +120,7 @@ func TestParseWriteRoundTrip(t *testing.T) {
 		// out.
 		"services:\n  gate: profiles\n  services:\n    gitlab:\n      hosts:\n        - web1\n        - web2\n" +
 			"      ports:\n        - 22\n        - 443\n      groups:\n        - servers\n      zoneNames:\n" +
-			"        - git\n  offers:\n    - group: home\n      own: true\n      max: 2\n      lifetime: 8h\n" +
+			"        - git\n      identity: true\n      identityStrict: true\n  offers:\n    - group: home\n      own: true\n      max: 2\n      lifetime: 8h\n" +
 			"      approval: none\n    - profile: server\n      groups:\n        - servers\n      max: 3\n" +
 			"      zoneNames:\n        - api\n        - web*\n"} {
 		if !strings.Contains(string(out), want) {
@@ -195,6 +197,7 @@ func TestParseRefuses(t *testing.T) {
 		"policy not a text": {"version: 1\nnetwork: h\npolicy: [a]\n", "text"},
 		"cluster no keys":   {"version: 1\nnetwork: h\nk8sClusters:\n  p: {issuer: x, audience: magrathea:n, profile: k}\n", "needs"},
 		"cluster dup name":  {"version: 1\nnetwork: h\nk8sClusters:\n  p: {issuer: x, jwks: y, audience: a, profile: k, zoneNames: [a, a]}\n", "two times"},
+		"ns strict dup":     {"version: 1\nnetwork: h\nk8sClusters:\n  p: {issuer: x, jwks: y, audience: a, profile: k, namespaces: {n: {identityStrict: [a, a]}}}\n", "two times"},
 		"cluster field":     {"version: 1\nnetwork: h\nk8sClusters:\n  p: {issuer: x, jwks: y, audience: a, profile: k, token: z}\n", "token"},
 		"bridge both":       {"version: 1\nnetwork: h\nwireguard:\n  bridges: {b: {device: a, node: n, endpoint: x:1}}\n", "exactly one"},
 		"bridge endpoint":   {"version: 1\nnetwork: h\nwireguard:\n  bridges: {b: {device: a}}\n", "endpoint"},
@@ -290,4 +293,27 @@ func FuzzNetworkDocument(f *testing.F) {
 			t.Fatalf("not the same canonical form: %v\n%s\n---\n%s", err, out, out2)
 		}
 	})
+}
+
+// TestUsesIdentityStrict: the key identityStrict of each kind needs the gate services/identity-cert.
+func TestUsesIdentityStrict(t *testing.T) {
+	for name, d := range map[string]*Document{
+		"service": {Services: &Services{Services: map[string]Service{"s": {IdentityStrict: true}}}},
+		"offer":   {Services: &Services{Offers: []ServiceOffer{{}, {IdentityStrict: true}}}},
+		"class":   {Workloads: map[string]WorkloadClass{"c": {IdentityStrict: true}}},
+		"namespace": {K8sClusters: map[string]K8sCluster{"k": {Namespaces: map[string]K8sNamespace{
+			"n": {IdentityStrict: []string{"a"}}}}}},
+	} {
+		if !d.UsesIdentityStrict() {
+			t.Errorf("%s: no identityStrict", name)
+		}
+	}
+	d, err := Parse([]byte(example))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Services, d.K8sClusters = nil, nil
+	if d.UsesIdentityStrict() {
+		t.Error("identityStrict in a document without the key")
+	}
 }

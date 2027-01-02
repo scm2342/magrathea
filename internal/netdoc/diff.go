@@ -803,7 +803,8 @@ func (d *differ) k8sClusters() (func() error, error) {
 			slices.Sort(groups) // the state wants the IDs sorted
 			o.Namespaces = append(o.Namespaces, &raftv1.K8SNamespace{Namespace: ns, GroupIds: groups,
 				ShortNames: x.Namespaces[ns].ShortNames, Kind: x.Namespaces[ns].Kind, ZoneNames: x.Namespaces[ns].ZoneNames,
-				Wildcards: x.Namespaces[ns].Wildcards, Identity: x.Namespaces[ns].Identity})
+				Wildcards: x.Namespaces[ns].Wildcards, Identity: x.Namespaces[ns].Identity,
+				IdentityStrict: x.Namespaces[ns].IdentityStrict})
 		}
 		line := "~ k8s cluster " + n
 		if !exists {
@@ -850,7 +851,7 @@ func (d *differ) workloads() (func() error, error) {
 			return nil, fmt.Errorf("workloadClasses.%s: %w", n, err)
 		}
 		o := &raftv1.PutWorkloadClass{Id: id, Name: n, ProfileId: prof, MaxInstances: x.MaxInstances,
-			TokenLifetimeMs: int64(x.TokenLifetime), Identity: x.Identity}
+			TokenLifetimeMs: int64(x.TokenLifetime), Identity: x.Identity, IdentityStrict: x.IdentityStrict}
 		if o.MaxInstances == 0 {
 			o.MaxInstances = DefaultWorkloadInstances
 		}
@@ -1125,7 +1126,7 @@ func (d *differ) services() (func() error, error) {
 			line = "+ service " + n
 		}
 		d.add(op(&raftv1.PutService{Id: id, Name: n, HostIds: hosts, Ports: x.Ports, Groups: groups,
-			ZoneNames: x.ZoneNames, Identity: x.Identity}), line)
+			ZoneNames: x.ZoneNames, Identity: x.Identity, IdentityStrict: x.IdentityStrict}), line)
 	}
 	curOffers := map[string]ServiceOffer{}
 	for _, o := range cur.Offers {
@@ -1152,7 +1153,7 @@ func (d *differ) services() (func() error, error) {
 		slices.Sort(groups)
 		d.add(op(&raftv1.PutServiceOffer{TargetKind: kind, TargetId: target, Groups: groups, Own: o.Own, Max: o.Max,
 			LifetimeMs: int64(o.Lifetime), Approval: or(o.Approval, DefaultServiceApproval), ZoneNames: o.ZoneNames,
-			Identity: o.Identity}),
+			Identity: o.Identity, IdentityStrict: o.IdentityStrict}),
 			"~ service offer of the "+k)
 	}
 	if gateChanged && gate == DefaultServicesGate {

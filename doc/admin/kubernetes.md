@@ -158,9 +158,13 @@ k8sClusters:
 
 - The other fields are `operator`, `proxyNamespace`, `nameTemplate`, `maxServices`, `publish`, `proxyKeys`,
   `zoneNames`, `freeLabels`, `gatewayApi` and `maxNames` (the flags of the table above).
-- The entry of a namespace can also have `kind`, `zoneNames`, `wildcards` and `identity`.
+- The entry of a namespace can also have `kind`, `zoneNames`, `wildcards`, `identity` and `identityStrict` (the
+  option `identity-strict=`).
 - A document with `freeLabels`, `gatewayApi`, `maxNames`, or the `kind`, the `zoneNames` or the `wildcards` of a
-  namespace needs the feature gate `k8s/names`. The `identity` of a namespace needs the feature gate `k8s/identity`.
+  namespace needs the feature gate `k8s/names`. The `identity` of a namespace needs the feature gate `k8s/identity`,
+  and `identityStrict` needs `services/identity-cert`.
+- An entry without `identityStrict` has no strict Service: the plan of the document removes the option of the
+  entry.
 - The published Services are not in the document: the operator publishes them.
 
 ## Install the operator

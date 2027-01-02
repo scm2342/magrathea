@@ -190,7 +190,7 @@ func (e *exporter) k8sClusters(ctx context.Context) (map[string]netdoc.K8sCluste
 				x.Namespaces = map[string]netdoc.K8sNamespace{}
 			}
 			v := netdoc.K8sNamespace{ShortNames: ns.GetShortNames(), Kind: ns.GetKind(), ZoneNames: ns.GetZoneNames(),
-				Wildcards: ns.GetWildcards(), Identity: ns.GetIdentity()}
+				Wildcards: ns.GetWildcards(), Identity: ns.GetIdentity(), IdentityStrict: ns.GetIdentityStrict()}
 			for _, g := range ns.GetGroupIds() {
 				gn, err := name(e.groupN, g, "group")
 				if err != nil {
@@ -223,7 +223,7 @@ func (e *exporter) workloads(ctx context.Context) (map[string]netdoc.WorkloadCla
 			return nil, err
 		}
 		x := netdoc.WorkloadClass{MaxInstances: w.GetMaxInstances(), TokenLifetime: netdoc.Duration(w.GetTokenLifetimeMs()),
-			Identity: w.GetIdentity()}
+			Identity: w.GetIdentity(), IdentityStrict: w.GetIdentityStrict()}
 		if x.Profile, err = name(e.profileN, w.GetProfileId(), "profile"); err != nil {
 			return nil, err
 		}
@@ -569,14 +569,14 @@ func (e *exporter) services(ctx context.Context) (*netdoc.Services, error) {
 		out.Gate = ""
 	}
 	type svc struct {
-		id, name, ports string
-		identity        bool
+		id, name, ports  string
+		identity, strict bool
 	}
 	var list []svc
-	if err := e.each(ctx, `SELECT id, name, ports, identity FROM services WHERE network_id = ? AND source = 'admin'
-		AND state <> 'removed' ORDER BY name`, func(rows *sql.Rows) error {
+	if err := e.each(ctx, `SELECT id, name, ports, identity, identity_strict FROM services WHERE network_id = ?
+		AND source = 'admin' AND state <> 'removed' ORDER BY name`, func(rows *sql.Rows) error {
 		var s svc
-		if err := rows.Scan(&s.id, &s.name, &s.ports, &s.identity); err != nil {
+		if err := rows.Scan(&s.id, &s.name, &s.ports, &s.identity, &s.strict); err != nil {
 			return err
 		}
 		list = append(list, s)
@@ -585,7 +585,7 @@ func (e *exporter) services(ctx context.Context) (*netdoc.Services, error) {
 		return nil, err
 	}
 	for _, s := range list {
-		x := netdoc.Service{Hosts: []string{}, Identity: s.identity}
+		x := netdoc.Service{Hosts: []string{}, Identity: s.identity, IdentityStrict: s.strict}
 		for _, p := range splitLines(s.ports) {
 			n, err := strconv.ParseUint(p, 10, 16)
 			if err != nil {
@@ -617,15 +617,15 @@ func (e *exporter) services(ctx context.Context) (*netdoc.Services, error) {
 		o            netdoc.ServiceOffer
 	}
 	var offers []offer
-	if err := e.each(ctx, `SELECT target_kind, target_id, own, max, lifetime_ms, approval, zone_names, identity
-		FROM service_offers
+	if err := e.each(ctx, `SELECT target_kind, target_id, own, max, lifetime_ms, approval, zone_names, identity,
+		identity_strict FROM service_offers
 		WHERE network_id = ? AND NOT (target_kind = 'group'
 			AND target_id IN (SELECT id FROM groups WHERE deleted_ms IS NOT NULL))`, func(rows *sql.Rows) error {
 		var x offer
 		var lifetime int64
 		var zone string
 		if err := rows.Scan(&x.kind, &x.target, &x.o.Own, &x.o.Max, &lifetime, &x.o.Approval, &zone,
-			&x.o.Identity); err != nil {
+			&x.o.Identity, &x.o.IdentityStrict); err != nil {
 			return err
 		}
 		x.o.Lifetime, x.o.ZoneNames = netdoc.Duration(lifetime), splitLines(zone)

@@ -88,6 +88,14 @@ services:
 
 `hosts` are devices of a profile, by name. `max` is necessary. The offer of a group needs a `lifetime`; `own` is only
 for the offer of a group, `zoneNames` only for the offer of a profile. `approval` is `admin` (the default) or `none`.
+`identity: true` is the identity of the caller for the backends. `identityStrict: true` of a service or an offer is
+the option [`identity: strict`](service-identity-modes.md#identity-strict); it needs the feature gate
+`services/identity-cert`.
+
+A key of an option that is not in the document is off, as each other default: a service, an offer or a workload class
+without `identityStrict`, and a namespace entry without `identityStrict`, are not strict. When the key is not in the
+document and the option is on in the network, the plan changes the object (for example `~ service gitlab`) and
+turns the option off.
 
 ### Limits of devices in the document
 
