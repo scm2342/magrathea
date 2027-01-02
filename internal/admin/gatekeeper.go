@@ -243,7 +243,7 @@ func timeRefusal(err error, t int64) error {
 
 // recordedResults are the results that leave a verdict in the state (the other node must have it).
 var recordedResults = []string{machine.VerdictApplied, machine.VerdictUnchanged, machine.VerdictRecorded, machine.VerdictLastOwner,
-	machine.VerdictOutsideScope, machine.VerdictCarriesTraffic}
+	machine.VerdictOutsideScope, machine.VerdictCarriesTraffic, machine.VerdictSuperseded}
 
 // check reads the verdicts of the batch from another node of the token (G-12) until it has each recorded entry or
 // CheckWait ends, and writes the differences into res.

@@ -35,6 +35,7 @@ const (
 	VerdictCarriesTraffic = "carries-traffic" // a member of the scope that carries traffic for other hosts
 	VerdictUnknownDevice  = "unknown-device"  // no device with the ID in the network (also a server node)
 	VerdictEnded          = "ended"           // the end of the verdict came (the step)
+	VerdictSuperseded     = "superseded"      // a later batch of the gatekeeper replaced the entry before the answer
 )
 
 var verdictReason = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)

@@ -19,6 +19,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/machine"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -311,5 +312,73 @@ func TestGatekeeperRateLimit(t *testing.T) {
 	}
 	if gatekeeperCalls.Allow("gtk_limit", now) == 0 || gatekeeperCalls.Allow("gtk_other", now) != 0 {
 		t.Error("the 121st call, or the bucket of another gatekeeper")
+	}
+}
+
+// laterBatch is a Raft that runs hook one time after the apply of a batch of verdicts: a later batch of the same
+// gatekeeper between the apply and the read of the results.
+type laterBatch struct {
+	Raft
+	hook func()
+}
+
+func (r *laterBatch) Apply(ctx context.Context, entry []byte) (fsm.Result, error) {
+	res, err := r.Raft.Apply(ctx, entry)
+	env := &raftv1.Envelope{}
+	if h := r.hook; h != nil && err == nil && proto.Unmarshal(entry, env) == nil &&
+		env.GetType() == raftv1.CommandType_COMMAND_TYPE_GATEKEEPER_VERDICTS {
+		r.hook = nil
+		h()
+	}
+	return res, err
+}
+
+// TestGatekeeperSupersededResult (a finding of plan 79 step c): a later batch of the same gatekeeper replaces the row of
+// a device between the apply and the read of the result. The answer says superseded, not unknown-device: the verdict
+// was applied, and a newer verdict of the device is in the state.
+func TestGatekeeperSupersededResult(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	if _, err := e.state.Exec(`UPDATE users SET state = 'active'`); err != nil {
+		t.Fatal(err)
+	}
+	var owner string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	desk := e.enroll(e.makeUserToken(laptop, owner, "auto"), "desk")
+	gid, gk := mustID(ids.Group), mustID(ids.Gatekeeper)
+	key, _, _ := sign.GenerateEd25519()
+	if res := e.changeSet(laptop, op(&raftv1.CreateGroup{Id: gid, Name: "managed"}),
+		op(&raftv1.SetDeviceGroups{DeviceId: desk.id, GroupIds: []string{gid}}),
+		&raftv1.Operation{Op: &raftv1.Operation_CreateGatekeeper{CreateGatekeeper: &raftv1.CreateGatekeeper{Id: gk,
+			Name: "wonko", PublicKey: key.Public().Key, Settings: &raftv1.GatekeeperSettings{ScopeKind: "group", ScopeId: gid,
+				Mode: "verdict", ExpiresMs: time.Now().Add(time.Hour).UnixMilli()}}}}); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	c := e.gkClient(key)
+	batch := func(ms int64, state string) *apiv1.SetVerdictsRequest {
+		return signedBatch(t, key, &signv1.GatekeeperVerdictBatch{Version: 1, NetworkId: e.net.NetworkID, GatekeeperId: gk,
+			TimeMs: ms, Verdicts: []*signv1.GatekeeperVerdict{{DeviceId: desk.id, State: state, Reason: "no-agent"}}})
+	}
+	t1 := time.Now().UnixMilli()
+	wrap := &laterBatch{Raft: e.srv.cfg.Raft}
+	wrap.hook = func() {
+		if r, err := c.SetVerdicts(ctx, connect.NewRequest(batch(t1+1, "ok"))); err != nil ||
+			r.Msg.GetResults()[0].GetResult() != machine.VerdictApplied {
+			t.Errorf("the later batch: %v %v", r, err)
+		}
+	}
+	e.srv.cfg.Raft = wrap
+	r, err := c.SetVerdicts(ctx, connect.NewRequest(batch(t1, "restrict")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Msg.GetResults()[0].GetResult(); got != machine.VerdictSuperseded {
+		t.Errorf("the result of a replaced entry: %q, want %q", got, machine.VerdictSuperseded)
 	}
 }

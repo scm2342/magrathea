@@ -107,12 +107,19 @@ func (g *gatekeeperService) SetVerdicts(ctx context.Context, req *connect.Reques
 	for _, v := range b.GetVerdicts() {
 		r := machine.CheckVerdict(v, b.GetTimeMs())
 		if r == "" {
-			err := s.cfg.State.QueryRowContext(ctx, `SELECT result FROM gatekeeper_verdicts WHERE gatekeeper_id = ? AND
-				device_id = ? AND time_ms = ?`, m.id, v.GetDeviceId(), b.GetTimeMs()).Scan(&r)
-			if errors.Is(err, sql.ErrNoRows) {
+			// The state machine writes a row for each entry of a known device, and no change removes a row of a
+			// verdict: no row is an unknown device. A row with another time is of a later batch of this gatekeeper
+			// (the times rise): the entry was applied, and a newer verdict replaced it before this read.
+			var rowTime int64
+			err := s.cfg.State.QueryRowContext(ctx, `SELECT result, time_ms FROM gatekeeper_verdicts WHERE gatekeeper_id = ?
+				AND device_id = ?`, m.id, v.GetDeviceId()).Scan(&r, &rowTime)
+			switch {
+			case errors.Is(err, sql.ErrNoRows):
 				r = machine.VerdictUnknownDevice
-			} else if err != nil {
+			case err != nil:
 				return nil, err
+			case rowTime != b.GetTimeMs():
+				r = machine.VerdictSuperseded
 			}
 		}
 		resp.Results = append(resp.Results, &apiv1.VerdictResult{DeviceId: v.GetDeviceId(), Result: r})

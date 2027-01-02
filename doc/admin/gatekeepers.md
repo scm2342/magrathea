@@ -94,6 +94,7 @@ The result of each entry:
 | `outside-scope` | the device is not in the scope (also a device without an agent) |
 | `carries-traffic` | the device is in the group or the profile, but it is a gateway, an exit node or the host of a bridge |
 | `unknown-device` | no device has the ID in the network (also the ID of a server node) |
+| `superseded` | the entry applied, but a later batch of this gatekeeper changed the verdict of the device before the answer: read the current verdict with `ListVerdicts` |
 | `invalid-state`, `invalid-reason`, `invalid-text`, `invalid-end` | the entry has a wrong field; the other entries of the batch apply |
 
 `ok` ends only the restriction of the same gatekeeper, also when the device left the scope. An `ok` of a paused
