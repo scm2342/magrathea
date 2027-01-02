@@ -65,6 +65,12 @@ func testHandler(mode string) int {
 	case "sleep":
 		beat(os.Getenv("WORKLOADRUN_BEAT_TAG"))
 		select {}
+	case "child-exit": // starts a child in its group and ends
+		c := exec.Command(os.Args[0])
+		c.Env = append(os.Environ(), "WORKLOADRUN_HANDLER=sleep12")
+		c.Stdout = os.Stdout
+		_ = c.Start()
+		return 0
 	case "escape": // a child in its own session keeps the input and does not read it; the handler hangs
 		c := exec.Command(os.Args[0])
 		c.Env = append(os.Environ(), "WORKLOADRUN_HANDLER=sleep12")

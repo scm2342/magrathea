@@ -54,6 +54,8 @@ func (s *Server) handle(c net.Conn, id *serviceid.Identity) {
 	cmd.Env = env // the arguments are only the arguments after --; the identity is never in them
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = inR, outW, s.cfg.Stderr
 	cmd.SysProcAttr = sysProcAttr(s.cfg.User)
+	pidfd := -1
+	cmd.SysProcAttr.PidFD = &pidfd
 	err = cmd.Start()
 	_, _ = inR.Close(), outW.Close()
 	if err != nil {
@@ -62,8 +64,12 @@ func (s *Server) handle(c net.Conn, id *serviceid.Identity) {
 		return
 	}
 	pgid := cmd.Process.Pid
-	s.track(pgid, true)
-	defer s.track(pgid, false)
+	group := &group{pgid: pgid, pidfd: pidfd}
+	s.track(group)
+	defer func() {
+		s.untrack(group)
+		go group.close()
+	}()
 
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
@@ -93,7 +99,8 @@ func (s *Server) handle(c net.Conn, id *serviceid.Identity) {
 		select {
 		case exitErr = <-exited:
 			hasExited, exited = true, nil
-			s.terminate(pgid) // the children that stay in the group
+			s.untrack(group)
+			s.terminate(group) // the children that stay in the group
 		case err := <-outDone:
 			outEnd, outDone = true, nil
 			if err != nil {
@@ -124,7 +131,7 @@ func (s *Server) handle(c net.Conn, id *serviceid.Identity) {
 		s.stopped(reason, caller, pgid)
 		_ = c.Close() // no half-close
 		if !hasExited {
-			s.terminate(pgid)
+			s.terminate(group)
 			<-exited
 		}
 		_ = outR.Close() // a child outside the group can hold the output
@@ -209,21 +216,6 @@ func (s *Server) logExit(caller string, pid int, err error) {
 	default:
 		s.log.Warn("a handler ended with an error", "caller", caller, "pid", pid, "error", err)
 	}
-}
-
-// killGroup sends a signal (the tests change it).
-var killGroup = syscall.Kill
-
-// signalGroup sends SIGTERM (kill: SIGKILL) to a process group. A group that no longer exists is no error.
-func signalGroup(pgid int, kill bool) error {
-	sig := syscall.SIGTERM
-	if kill {
-		sig = syscall.SIGKILL
-	}
-	if err := killGroup(-pgid, sig); err != nil && !errors.Is(err, syscall.ESRCH) {
-		return err
-	}
-	return nil
 }
 
 // sysProcAttr are the attributes of the start of a handler: its own process group (the signals of the end go to the

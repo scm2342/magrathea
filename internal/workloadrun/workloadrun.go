@@ -75,7 +75,7 @@ type Server struct {
 	drain     time.Duration
 
 	mu     sync.Mutex
-	groups map[int]bool // the process groups of the running handlers
+	groups map[*group]bool // the process groups of the handlers whose main process runs
 }
 
 // New returns a server.
@@ -97,7 +97,7 @@ func New(cfg Config) *Server {
 		log = slog.New(slog.DiscardHandler)
 	}
 	return &Server{cfg: cfg, log: log, env: baseEnv(cfg.Env, cfg.SecretPaths), places: make(chan struct{}, cfg.MaxHandlers), closing: make(chan struct{}),
-		killGrace: KillGrace, drain: Drain, groups: map[int]bool{}}
+		killGrace: KillGrace, drain: Drain, groups: map[*group]bool{}}
 }
 
 // Serve accepts the connections of l until Accept fails or Shutdown, and returns the error of Accept (nil after
@@ -145,37 +145,52 @@ func (s *Server) Shutdown(grace time.Duration, skip <-chan struct{}) {
 	case <-skip:
 	}
 	s.mu.Lock()
-	groups := make([]int, 0, len(s.groups))
-	for g := range s.groups {
-		groups = append(groups, g)
-	}
-	s.mu.Unlock()
-	for _, g := range groups {
+	for g := range s.groups { // under the lock: untrack waits, and g stays open
 		s.terminate(g)
 	}
+	s.mu.Unlock()
 	<-ended
 }
 
-// track records the process group of a running handler (add) or removes it.
-func (s *Server) track(pgid int, add bool) {
+// track records the process group of a handler until untrack.
+func (s *Server) track(g *group) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if add {
-		s.groups[pgid] = true
-	} else {
-		delete(s.groups, pgid)
-	}
+	s.groups[g] = true
 }
 
-// terminate sends SIGTERM to a process group, and SIGKILL after the grace time.
-// A refused signal gives a line at the level warn: the handlers then still run.
-func (s *Server) terminate(pgid int) {
-	if err := signalGroup(pgid, false); err != nil {
-		s.log.Warn("a handler does not stop: the signal was refused", "pgid", pgid, "error", err)
-	}
-	time.AfterFunc(s.killGrace, func() {
-		if err := signalGroup(pgid, true); err != nil {
-			s.log.Warn("a handler does not stop: the signal was refused", "pgid", pgid, "error", err)
-		}
-	})
+// untrack removes the process group of a handler whose main process ended: Shutdown sends no signal to it.
+func (s *Server) untrack(g *group) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.groups, g)
 }
+
+// terminate sends SIGTERM to a process group, and SIGKILL after the grace time if the group still has a process.
+// It does not wait. When the group is empty, no later signal follows: its number can belong to another group then.
+// A refused signal gives a line at the level warn: the handlers then still run.
+func (s *Server) terminate(g *group) {
+	err := g.signal(sigTerm)
+	if errors.Is(err, errNoGroup) {
+		return
+	}
+	if err != nil {
+		s.log.Warn("a handler does not stop: the signal was refused", "pgid", g.pgid, "error", err)
+	}
+	g.late.Add(1)
+	go func() {
+		defer g.late.Done()
+		for end := time.Now().Add(s.killGrace); time.Now().Before(end); {
+			time.Sleep(min(groupPoll, s.killGrace))
+			if errors.Is(g.signal(sigNone), errNoGroup) {
+				return
+			}
+		}
+		if err := g.signal(sigKill); err != nil && !errors.Is(err, errNoGroup) {
+			s.log.Warn("a handler does not stop: the signal was refused", "pgid", g.pgid, "error", err)
+		}
+	}()
+}
+
+// groupPoll is the time between two checks whether a process group is empty.
+const groupPoll = 50 * time.Millisecond
