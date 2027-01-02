@@ -181,8 +181,10 @@ sequenceDiagram
 - **The descriptors.** The handler gets exactly 0, 1 and 2 (§4.2 step 1 makes each inherited descriptor
   close-on-exec; `exec.Cmd` without `ExtraFiles`). The lock of the key directory, the state file and the sockets of
   Nebula are close-on-exec.
-- **The privileges.** The handler has no capabilities: the command cleared its ambient set (§4.2), and a handler
-  whose user is another user loses the rest at the change of the user. `no_new_privs` is inherited: a set-user-ID
+- **The privileges.** The handler has no capabilities: the command cleared its inheritable and its ambient set (§4.2),
+  and the permitted and the effective set of a process that is not root are empty after `execve`. The change of the
+  user alone does not do that: from one user that is not root to another, the kernel keeps the ambient set. Only a
+  change from the user ID 0 clears it. `no_new_privs` is inherited: a set-user-ID
   program in a handler gets no privileges. The handler is dumpable again after `execve` (its own memory, not the
   memory of the command).
 - **Login and device names in scripts.** The values come from outside. They are never in a command line of the
@@ -387,8 +389,9 @@ command in that build). The handler is the bash teapot of the page `doc/admin/wo
 environment and `/proc/self/fd`) in a second handler of the test, not in the page.
 
 The command runs as a transient unit of the user `app` with `-timeout 5s -max-handlers 2`, a class token and a key
-directory; a second unit runs it with `-handler-user teapot` (with the capabilities `CAP_SETUID`,
-`CAP_SETGID` and `CAP_KILL`, §4.9).
+directory; a second unit runs it with `-handler-user teapot` (with the ambient capabilities `CAP_SETUID`, `CAP_SETGID`
+and `CAP_KILL`, §4.9): its handler can not read the key directory, its inheritable, permitted, effective and ambient
+sets are empty, and `no_new_privs` is set.
 
 The six points of the acceptance (IDEA-0078), each a subtest with its diagnostic data in the log:
 
@@ -446,7 +449,7 @@ Step g changes plan 39:
 | Many short connections make many process starts | `-max-handlers`, the limit for each caller; the documentation: for small services, not for a high rate |
 | The drain is too short for a slow caller, and the caller gets a reset | 2 seconds after the end of the output; the caller has the full response in its buffer before the reset in the normal case; the test with 8 MiB |
 | A script uses a login without quotes | the documentation and the example quote each value; the values are never in a command line |
-| `ambient` capabilities go into a handler through a path that the command does not clear | the test of step d reads the capabilities of the handler; the change of the user clears them |
+| `ambient` capabilities go into a handler through a path that the command does not clear | the clear in the command is the only control when the command is not root (a change of the user keeps the ambient set, §4.4); the VM test `embed` reads the capabilities of a handler in a unit with `AmbientCapabilities=` |
 | A conflict with plan 77 in `internal/embed` and in the VM test `embed` | §4.11: different files; the second step adapts |
 
 ## 9. Decisions

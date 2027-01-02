@@ -74,6 +74,7 @@ let
         env
         # find runs as a child: a glob of bash would open the directory as its own fd 3, and $(…) a pipe.
         find /proc/$$/fd -mindepth 1 -printf 'fd %f %l\n'
+        grep -E '^(Cap|NoNewPrivs)' /proc/$$/status
         if ls "$1" > /dev/null 2>&1; then echo "keys: readable"; else echo "keys: not readable"; fi
         ;;
       *) exec ${teapot pkgs}/bin/teapot.sh < <(printf '%s %s %s\n' "$method" "$path" "$rest"; exec cat) ;;
@@ -512,6 +513,10 @@ in
             code, _, body = curl(f"http://{teau}/env")
             show("/env with -handler-user", body)
             assert "keys: not readable" in body, body
+            # The unit has ambient capabilities: only the clear in the command keeps them out of the handler (S-688).
+            for line in ("CapInh:\t" + "0" * 16, "CapPrm:\t" + "0" * 16, "CapEff:\t" + "0" * 16,
+                         "CapAmb:\t" + "0" * 16, "NoNewPrivs:\t1"):
+                assert line in body.splitlines(), (line, body)
             assert "use -handler-user" not in journal("teau")
 
         with subtest("workload run: the identity of the caller changes: the handler stops"):
