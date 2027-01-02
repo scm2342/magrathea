@@ -20,6 +20,7 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/testplatform"
 )
 
 // gkAdminNode is a fake server node with the list of the gatekeepers.
@@ -194,7 +195,8 @@ func TestGatekeeperTokenOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	fi, err := os.Stat(file)
-	if err != nil || fi.Mode().Perm() != 0o600 || strings.Contains(b.String(), "MGK1:secret") {
+	if err != nil || strings.Contains(b.String(), "MGK1:secret") ||
+		testplatform.UnixModes() && fi.Mode().Perm() != 0o600 {
 		t.Errorf("the file: %v %v\n%s", fi, err, b.String())
 	}
 }

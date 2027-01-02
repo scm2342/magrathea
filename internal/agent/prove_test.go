@@ -48,7 +48,8 @@ func newProveAgent(t *testing.T, pk polkitChecker) *proveAgent {
 	if a.chain, err = manifest.New(signedtest.Manifest(), fp); err != nil {
 		t.Fatal(err)
 	}
-	a.authz.pk = pk
+	a.own = unixUser(uint32(os.Getuid()))                                                       // the user of self()
+	a.authz.pk, a.authz.joinedRule = pk, false                                                  // polkit decides; Windows: TestProveDeviceJoinedRule
 	a.authz.procStart = func(pid uint32) (uint64, uint32, error) { return 77, 4142 + pid, nil } // pid 100: 4242, 101: 4243
 	p.statements = []*signv1.Signed{p.statement(t, nil)}
 	a.keyStatementsFn = func(context.Context) (*apiv1.GetOwnKeyStatementsResponse, error) {
@@ -219,4 +220,27 @@ func TestSignRefusesDeviceProof(t *testing.T) {
 			t.Errorf("%s: %v", purpose, err)
 		}
 	}
+}
+
+// TestProveDeviceJoinedRule: without polkit (Windows), the user who joined can consent and get a proof; another user
+// needs an administrator for the consent and for each proof (S-675).
+func TestProveDeviceJoinedRule(t *testing.T) {
+	p := newProveAgent(t, nil)
+	p.a.authz.pk, p.a.authz.joinedRule = nil, true
+	p.a.own = unixUser(uint32(os.Getuid() + 1)) // the agent runs as another user
+	l := &localService{p.a}
+	joined, other := stranger(4242, 100, 77), stranger(4243, 101, 77)
+	refused := func(name string, req *connect.Request[localv1.ProveDeviceRequest]) {
+		t.Helper()
+		if _, err := l.ProveDevice(other, req); connect.CodeOf(err) != connect.CodePermissionDenied ||
+			!strings.Contains(err.Error(), "needs an administrator") || p.calls != 0 {
+			t.Fatalf("%s: %v (calls %d)", name, err, p.calls)
+		}
+	}
+	refused("the consent of another user", proofReq("wonko", true, 1))
+	if r, err := l.ProveDevice(joined, proofReq("wonko", true, 2)); err != nil || r.Msg.GetProof() == "" {
+		t.Fatalf("the user who joined: %v %v", r, err)
+	}
+	p.calls = 0
+	refused("a proof of another user after the consent", proofReq("wonko", false, 3))
 }
