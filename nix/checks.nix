@@ -1800,6 +1800,22 @@
             magrathea = config.packages.magrathea-nodocs;
           }
         );
+        # Release 0.60 (plan 79, ADR-0105): an external gatekeeper: the verdicts, the brake, the mode required, the proof.
+        gatekeeper = pkgs.testers.runNixOSTest (
+          import ./tests/gatekeeper.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea-nodocs;
+            gatekeeperRaw = config.packages.magrathea-nodocs.overrideAttrs (old: {
+              pname = "gatekeeper-raw";
+              subPackages = [ "cmd/gatekeeper-raw" ];
+              postPatch = old.postPatch + ''
+                mkdir cmd/gatekeeper-raw
+                cp ${./tests/testdata/gatekeeper-raw/main.go} cmd/gatekeeper-raw/main.go
+              '';
+              postInstall = "";
+            });
+          }
+        );
         # Release 0.53 (plan 65, ADR-0096): the required reporting grant, the reports, a read and its notification.
         reports = pkgs.testers.runNixOSTest (
           import ./tests/reports.nix {
