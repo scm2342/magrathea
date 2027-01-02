@@ -518,52 +518,52 @@
           doCheck = true;
           checkPhase = ''
             runHook preCheck
-            go test -run XXX -parallel 2 -fuzz "^FuzzApply$" -fuzztime 30s ./internal/fsm
-            go test -run XXX -parallel 2 -fuzz FuzzApplyEntry -fuzztime 15s ./internal/fsm
-            go test -run XXX -parallel 2 -fuzz "^FuzzRestore$" -fuzztime 30s ./internal/raftnode
+            # -fuzzminimizetime: with the default (60 s), a short run uses all its time for the first new inputs.
+            go test -run XXX -parallel 2 -fuzz "^FuzzApply$" -fuzztime 30s -fuzzminimizetime 10x ./internal/fsm
+            go test -run XXX -parallel 2 -fuzz FuzzApplyEntry -fuzztime 15s -fuzzminimizetime 10x ./internal/fsm
+            go test -run XXX -parallel 2 -fuzz "^FuzzRestore$" -fuzztime 30s -fuzzminimizetime 10x ./internal/raftnode
             # E-04 (SR-2026-12-02): the parsers of the texts that another person gives (a join, a node request, a root
             # request).
-            go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 10s ./internal/joindesc
-            go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 10s ./internal/nodejoin
-            go test -run XXX -parallel 2 -fuzz "^FuzzParseRequest$" -fuzztime 10s ./internal/rootsign
+            go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 10s -fuzzminimizetime 10x ./internal/joindesc
+            go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 10s -fuzzminimizetime 10x ./internal/nodejoin
+            go test -run XXX -parallel 2 -fuzz "^FuzzParseRequest$" -fuzztime 10s -fuzzminimizetime 10x ./internal/rootsign
             # E-07 (SR-2026-12-02b): the targets that ran only their seeds, and the parsers of the identity rules and
             # of the files of the device (dns.json, routing.json, the Nebula configuration of a server).
-            go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s ./internal/policy
-            go test -run XXX -parallel 2 -fuzz "^FuzzAppend$" -fuzztime 5s ./internal/manifest
-            go test -run XXX -parallel 2 -fuzz "^FuzzBase45$" -fuzztime 5s ./internal/joindesc
-            go test -run XXX -parallel 2 -fuzz "^FuzzParseRequestHeader$" -fuzztime 5s ./internal/sign
-            go test -run XXX -parallel 2 -fuzz "^FuzzVerify$" -fuzztime 5s ./internal/sign
+            go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s -fuzzminimizetime 10x ./internal/policy
+            go test -run XXX -parallel 2 -fuzz "^FuzzAppend$" -fuzztime 5s -fuzzminimizetime 10x ./internal/manifest
+            go test -run XXX -parallel 2 -fuzz "^FuzzBase45$" -fuzztime 5s -fuzzminimizetime 10x ./internal/joindesc
+            go test -run XXX -parallel 2 -fuzz "^FuzzParseRequestHeader$" -fuzztime 5s -fuzzminimizetime 10x ./internal/sign
+            go test -run XXX -parallel 2 -fuzz "^FuzzVerify$" -fuzztime 5s -fuzzminimizetime 10x ./internal/sign
             # Plan 44 §3.7: the parser of a backup file (the operator of a target can change a file).
-            go test -run XXX -parallel 2 -fuzz "^FuzzBackupFileHeader$" -fuzztime 5s ./internal/backup
+            go test -run XXX -parallel 2 -fuzz "^FuzzBackupFileHeader$" -fuzztime 5s -fuzzminimizetime 10x ./internal/backup
             # E-03 (SR-2026-12-05b): the text of a document (plan 47).
-            go test -run XXX -parallel 2 -fuzz "^FuzzDocumentText$" -fuzztime 5s ./internal/fsm
+            go test -run XXX -parallel 2 -fuzz "^FuzzDocumentText$" -fuzztime 5s -fuzzminimizetime 10x ./internal/fsm
             # Plan 43 §11: the network document (the server nodes parse the documents of proposers).
-            go test -run XXX -parallel 2 -fuzz "^FuzzNetworkDocument$" -fuzztime 5s ./internal/netdoc
+            go test -run XXX -parallel 2 -fuzz "^FuzzNetworkDocument$" -fuzztime 5s -fuzzminimizetime 10x ./internal/netdoc
             # Plan 56 §5.2: the ServiceAccount tokens of a Kubernetes cluster (an unauthenticated input of a node).
-            go test -run XXX -parallel 2 -fuzz "^FuzzVerify$" -fuzztime 5s ./internal/k8stoken
+            go test -run XXX -parallel 2 -fuzz "^FuzzVerify$" -fuzztime 5s -fuzzminimizetime 10x ./internal/k8stoken
             # Plan 58 §4: the wg-quick file of a WireGuard peer (wg-quick runs keys such as PostUp as root).
-            go test -run XXX -parallel 2 -fuzz "^FuzzFile$" -fuzztime 5s ./internal/wgconf
+            go test -run XXX -parallel 2 -fuzz "^FuzzFile$" -fuzztime 5s -fuzzminimizetime 10x ./internal/wgconf
             # Plan 60 §3.3: the reader of a CA certificate (an admin gives it; each node and each agent reads it).
-            go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s ./internal/cacert
+            go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s -fuzzminimizetime 10x ./internal/cacert
             # Plan 64 §8: the reader of the identity of the caller (a backend reads it from the proxy of a service).
-            go test -run XXX -parallel 2 -fuzz "^FuzzReadHeader$" -fuzztime 5s ./pkg/serviceid
+            go test -run XXX -parallel 2 -fuzz "^FuzzReadHeader$" -fuzztime 5s -fuzzminimizetime 10x ./pkg/serviceid
             # Plan 66 §5: the verifier of the signed identity (a backend on a TCP port reads it from each pod).
-            go test -run XXX -parallel 2 -fuzz "^FuzzVerify$" -fuzztime 5s ./pkg/serviceid/signed
+            go test -run XXX -parallel 2 -fuzz "^FuzzVerify$" -fuzztime 5s -fuzzminimizetime 10x ./pkg/serviceid/signed
             # Plan 65 §10: the check of a report of a device (an input of a client).
-            go test -run XXX -parallel 2 -fuzz "^FuzzCheck$" -fuzztime 5s ./internal/reports
+            go test -run XXX -parallel 2 -fuzz "^FuzzCheck$" -fuzztime 5s -fuzzminimizetime 10x ./internal/reports
             # S-568: the reader of the durations and limits of the frontends (an input of an admin or an MCP client).
-            go test -run XXX -parallel 2 -fuzz "^FuzzParseDuration$" -fuzztime 5s ./internal/admin
+            go test -run XXX -parallel 2 -fuzz "^FuzzParseDuration$" -fuzztime 5s -fuzzminimizetime 10x ./internal/admin
             # Plan 77 §4.1: the identity of the caller from the certificate of the tunnel (a differential check with the
             # table of today).
-            go test -run XXX -parallel 2 -fuzz "^FuzzFromCert$" -fuzztime 10s ./internal/callertable
+            go test -run XXX -parallel 2 -fuzz "^FuzzFromCert$" -fuzztime 10s -fuzzminimizetime 10x ./internal/callertable
             # E-06 (SR-2027-01-02): the batch of a gatekeeper, the proof of a device ID (another system verifies it),
-            # and the signed identity for a backend on the host of the proxy. Without a limit of the minimization (default
-            # 60 s), a short run uses all its time for the first new inputs.
+            # and the signed identity for a backend on the host of the proxy.
             go test -run XXX -parallel 2 -fuzz "^FuzzGatekeeperBatch$" -fuzztime 5s -fuzzminimizetime 10x ./internal/fsm
             go test -run XXX -parallel 2 -fuzz "^FuzzVerifyProof$" -fuzztime 5s -fuzzminimizetime 10x ./pkg/deviceproof
             go test -run XXX -parallel 2 -fuzz "^FuzzVerifyHost$" -fuzztime 5s -fuzzminimizetime 10x ./pkg/serviceid/signed
             for p in identity zone gateway nebulacfg; do
-              go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s ./internal/$p
+              go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s -fuzzminimizetime 10x ./internal/$p
             done
             runHook postCheck
           '';
