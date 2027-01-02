@@ -80,6 +80,11 @@ to the lighthouses. Magrathea is not in the data path: the tunnels continue when
   the releases fixed them ([plan 30](plans/30-security-fixes.md)). An attacker with root on a server node has the key
   of its CA; with one voter, that node is the majority. Report a vulnerability by email, not in a public issue
   ([SECURITY.md](SECURITY.md)).
+- **The identity of the caller.** The backend of a service can get the user, the device and the groups of each caller.
+  In the normal case, the number of the callers has no limit: the identity comes from the certificate of the caller.
+  This starts approximately 31 days after the update of all server nodes, or after the start of a new network. Before
+  that, and for a service with `identity: strict`, a service has at most 2000 callers
+  ([the two modes](doc/admin/service-identity-modes.md)).
 - **Nebula.** Magrathea embeds Nebula 1.12 with four patches ([`third_party/`](third_party/README.md)). Two of
   them close security flaws of Nebula: without them, a running flow continues after the removal of its rule, or after
   its peer lost the group that the rule needs. They stay until a release of Nebula fixes the flaws.
