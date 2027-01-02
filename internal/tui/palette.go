@@ -72,22 +72,28 @@ type execDoneMsg struct {
 	err   error
 }
 
-// commands are the commands of the palette that match the filter (each word of the filter is in the path or in the
-// synopsis).
+// commands are the commands of the palette that match the filter: each word of the filter is in the path or in the
+// synopsis. First the commands that have each word as a word of their path, then the ones with each word in the path,
+// then the others: Enter takes the first one.
 func (m *model) commands() []Command {
 	words := strings.Fields(strings.ToLower(m.pal.filter.Value()))
-	var out []Command
+	all := func(has func(w string) bool) bool {
+		return !slices.ContainsFunc(words, func(w string) bool { return !has(w) })
+	}
+	var exact, inPath, others []Command
 	for _, c := range m.o.Commands {
-		text := strings.ToLower(c.Path + " " + c.Synopsis)
-		ok := true
-		for _, w := range words {
-			ok = ok && strings.Contains(text, w)
-		}
-		if ok {
-			out = append(out, c)
+		path := strings.ToLower(c.Path)
+		parts, text := strings.Fields(path), path+" "+strings.ToLower(c.Synopsis)
+		switch {
+		case all(func(w string) bool { return slices.Contains(parts, w) }):
+			exact = append(exact, c)
+		case all(func(w string) bool { return strings.Contains(path, w) }):
+			inPath = append(inPath, c)
+		case all(func(w string) bool { return strings.Contains(text, w) }):
+			others = append(others, c)
 		}
 	}
-	return out
+	return slices.Concat(exact, inPath, others)
 }
 
 // openPalette opens the palette; the selected object of the list is the first argument of the form.

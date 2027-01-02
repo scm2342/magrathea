@@ -20,6 +20,27 @@ var testCommands = []Command{
 		Words: []string{"admin", "device", "suspend"}},
 }
 
+// TestPaletteOrder: the commands whose own words match the filter come before the commands that match only in the
+// synopsis: "group create" and Enter open the form of "admin group create", not of "admin gatekeeper create -group".
+func TestPaletteOrder(t *testing.T) {
+	m := loggedIn(t, adminFake(t))
+	m.o.Commands = []Command{
+		{Path: "admin gatekeeper create", Area: "admin gatekeeper", Synopsis: "gatekeeper create -name <n> -group <g>"},
+		{Path: "admin groups-old create", Area: "admin groups-old"},
+		{Path: "admin group create", Area: "admin group", Synopsis: "group create <name>"},
+	}
+	keys(t, m, ":", "group create")
+	var got []string
+	for _, c := range m.commands() {
+		got = append(got, c.Path)
+	}
+	if want := "admin group create|admin groups-old create|admin gatekeeper create"; strings.Join(got, "|") != want {
+		t.Fatalf("the order: %q", got)
+	}
+	keys(t, m, "enter")
+	wantScreen(t, m, "magrathea admin group create")
+}
+
 // TestCommandPalette (plan 55 §4): the key : opens the palette; the words filter it; a read runs in the TUI with the
 // flags and the arguments of its form and shows its output (cleaned of control characters); a change runs in the
 // terminal with its command line; the selected user of a list is the first argument.

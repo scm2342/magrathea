@@ -236,7 +236,8 @@ The command palette has the commands of the CLI, grouped by area (for example `a
 
 1. Press `:`. When you open the palette in Devices, Users or Groups, the selected device, user or group is the
    argument.
-2. Type words to filter the list (for example `user create`). Select a command with `↑`/`↓`.
+2. Type words to filter the list (for example `user create`). The commands with these words in their name come first,
+   then the commands that have them only in their arguments. Select a command with `↑`/`↓`.
 3. Press `enter` to open its form.
 4. Fill in the form. The field "Arguments" has the positional arguments; quotes keep spaces in one argument. Each flag
    has its field with its help. `tab` goes to the next field, and `space` turns a switch on or off.
