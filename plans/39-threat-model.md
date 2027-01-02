@@ -169,15 +169,27 @@ of plan 30, or the limits of the documentation).
 - **Release 0.52 (plan 64 §10):** the table of the callers of a service can only remove rights: one node can not add
   a group or change the login or the device of a caller (the certificate of the tunnel confirms each entry). It can
   delay the close after a change, as a change of the firewall.
-- **ADR-0104 (accepted 2027-01-01, not implemented yet):** without a row, the identity comes from the certificate of
-  the tunnel; the rows are only for the callers whose entitlement became smaller (until the old entitlement and its
-  certificates can not exist any more), the server nodes and the unmanaged devices, and the configuration agreement
-  compares them. One node without a CA key has the same result as today: a certificate from an old entitlement meets
-  the row. A mass change uses an identity epoch in the certificate, not a time. **Changed (question 647):** a node
-  with the key of its signer (or a thief of a backup with a CA key) can make a certificate for each login and each
-  audience group, and a caller without a row gets that identity: the key of the certificate is not compared with a
-  recorded key. The firewall of each host has the same trust in that certificate. A service with `identity: strict`
-  keeps the table with the key.
+- **Release 0.60 (ADR-0104, plan 77 §9):** without a row, the identity comes from the certificate of the tunnel. The
+  rows are only for the callers whose entitlement became smaller, the server nodes, the unmanaged devices, the
+  gateways and the host numbers of a lease; the configuration agreement compares them.
+  - One node without a CA key has the same result as with the table: a certificate from an old entitlement (also from a
+    signature that only the Raft log has, A3) meets the row of its subject until the old entitlement and its
+    certificates can not exist any more. The tests `TestIdentityOracle` and `FuzzIdentityOracle` compare the two
+    models for each certificate. One node can not leave out a row.
+  - A certificate of the local queue of a node gets no identity (`no_cert_hosts`); after the commit it meets the row
+    with the key (question 660).
+  - A mass change uses an identity epoch in the certificate, not a time. A false leader can start an epoch only under
+    the condition of the state machine (enough recorded reductions of the group since its last epoch, and no epoch of
+    the group in the last hour, in the time of the state). The effect is a renewal of the devices and the gap below,
+    never a group.
+  - **Changed (question 647):** a node with the key of its signer (or a thief of a backup with a CA key) can make a
+    certificate for each login and each audience group, and a caller without a row gets that identity: the key of the
+    certificate is not compared with a recorded key. The firewall of each host has the same trust in that
+    certificate. A service with `identity: strict` keeps the table with the key: the control for a service with a
+    high damage.
+  - **Stays (availability):** from the start of an epoch until its renewal (at most 10 minutes for an agent), a device
+    that keeps the group is a caller without this group, and a connection that it opens in that time stays without the
+    group until it closes.
 - **Release 0.54 (plan 66 §5, §12):** the same for the table of a Kubernetes proxy. At a renewal, one node can issue
   the statement `serviceid-key` of a proxy only with the entitlement of the proxy that the voters signed (the signer
   checks the Nebula key, the signing key and the field `service`); a backend accepts a statement only of a node of
